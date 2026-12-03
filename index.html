@@ -1,0 +1,2490 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Satranç.tr | Online Satranç, Dinamik ELO, Maç Analizi & Görünüm Stüdyosu</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Cinzel -->
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Chess.js (Tam Satranç Kuralları Motoru) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+    <!-- PeerJS (Gerçek Zamanlı Cihazlar Arası WebRTC P2P Bağlantı) -->
+    <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #312e2b;
+            color: #f3f3f3;
+            overflow-x: hidden;
+            transition: background 0.4s ease, background-color 0.4s ease;
+        }
+
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #21201d; }
+        ::-webkit-scrollbar-thumb { background: #45423e; border-radius: 9999px; }
+        ::-webkit-scrollbar-thumb:hover { background: #5c5852; }
+
+        /* ========================================================= */
+        /* GERÇEKÇİ AHŞAP ÇERÇEVELER VE SATRANÇ TAHTASI TEMALARI     */
+        /* ========================================================= */
+        .board-frame {
+            padding: 12px;
+            border-radius: 16px;
+            background: #262421;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7), inset 0 1px 1px rgba(255,255,255,0.12);
+            transition: all 0.3s ease;
+        }
+        .board-frame.wood-frame {
+            padding: 14px;
+            background:
+                repeating-linear-gradient(92deg, rgba(0,0,0,0.09) 0px, rgba(0,0,0,0.09) 2px, transparent 2px, transparent 9px),
+                linear-gradient(135deg, #5c3317 0%, #3d1f0d 45%, #2b1407 100%);
+            border: 2px solid #7c4a27;
+            box-shadow:
+                0 22px 55px rgba(0,0,0,0.8),
+                inset 0 2px 3px rgba(255,220,180,0.22),
+                inset 0 -3px 6px rgba(0,0,0,0.65);
+        }
+        .board-frame.marble-frame {
+            padding: 14px;
+            background: linear-gradient(135deg, #2d3138 0%, #15171a 100%);
+            border: 2px solid #64748b;
+        }
+        .board-frame.gold-frame {
+            padding: 14px;
+            background: linear-gradient(135deg, #78551a 0%, #2c1e07 50%, #926820 100%);
+            border: 2px solid #eab308;
+        }
+        .board-frame.cyber-frame {
+            padding: 14px;
+            background: linear-gradient(135deg, #1e1b4b 0%, #090d16 100%);
+            border: 2px solid #a855f7;
+            box-shadow: 0 0 35px rgba(168, 85, 247, 0.35);
+        }
+
+        .chess-board {
+            display: grid;
+            grid-template-columns: repeat(8, 1fr);
+            grid-template-rows: repeat(8, 1fr);
+            aspect-ratio: 1 / 1;
+            user-select: none;
+            box-shadow: inset 0 0 12px rgba(0, 0, 0, 0.55);
+            border-radius: 6px;
+            overflow: hidden;
+        }
+
+        .square {
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: filter 0.12s ease;
+        }
+        .square:hover { filter: brightness(1.07); }
+
+        /* 1. Kraliyet Ceviz & Akçaağaç */
+        .theme-walnut .sq-light {
+            color: #4e2b14;
+            background-color: #e8cfa6;
+            background-image:
+                repeating-linear-gradient(88deg, rgba(139, 90, 43, 0.09) 0px, rgba(139, 90, 43, 0.09) 1px, transparent 1px, transparent 6px),
+                repeating-linear-gradient(93deg, rgba(160, 110, 55, 0.06) 0px, rgba(160, 110, 55, 0.06) 3px, transparent 3px, transparent 14px),
+                radial-gradient(ellipse at 30% 40%, rgba(255,248,230,0.35), rgba(185,140,85,0.2));
+            box-shadow: inset 0 0 4px rgba(101, 67, 33, 0.25);
+        }
+        .theme-walnut .sq-dark {
+            color: #f3dfc1;
+            background-color: #6b3e21;
+            background-image:
+                repeating-linear-gradient(89deg, rgba(25, 10, 2, 0.22) 0px, rgba(25, 10, 2, 0.22) 2px, transparent 2px, transparent 7px),
+                repeating-linear-gradient(94deg, rgba(120, 68, 32, 0.25) 0px, rgba(120, 68, 32, 0.25) 4px, transparent 4px, transparent 15px),
+                radial-gradient(ellipse at 70% 60%, rgba(135, 78, 38, 0.35), rgba(38, 18, 6, 0.45));
+            box-shadow: inset 0 0 6px rgba(20, 8, 2, 0.45);
+        }
+
+        /* 2. Turnuva Meşe Ağacı */
+        .theme-oak .sq-light {
+            color: #5c3d1e;
+            background-color: #dec08f;
+            background-image:
+                repeating-linear-gradient(2deg, rgba(120, 80, 35, 0.1) 0px, rgba(120, 80, 35, 0.1) 1px, transparent 1px, transparent 5px),
+                linear-gradient(180deg, rgba(255,245,220,0.22), rgba(165,125,70,0.22));
+            box-shadow: inset 0 0 4px rgba(90, 55, 20, 0.25);
+        }
+        .theme-oak .sq-dark {
+            color: #f5e6cc;
+            background-color: #8c5a2b;
+            background-image:
+                repeating-linear-gradient(-2deg, rgba(45, 22, 5, 0.22) 0px, rgba(45, 22, 5, 0.22) 2px, transparent 2px, transparent 8px),
+                linear-gradient(180deg, rgba(165,110,55,0.2), rgba(50,25,8,0.35));
+            box-shadow: inset 0 0 5px rgba(35, 15, 4, 0.4);
+        }
+
+        /* 3. Kızıl Maun & Kiraz */
+        .theme-mahogany .sq-light {
+            color: #5a1e18;
+            background-color: #eab89b;
+            background-image:
+                repeating-linear-gradient(85deg, rgba(150, 60, 40, 0.11) 0px, rgba(150, 60, 40, 0.11) 2px, transparent 2px, transparent 8px),
+                radial-gradient(circle at 40% 30%, rgba(255,235,220,0.3), rgba(190,120,90,0.2));
+        }
+        .theme-mahogany .sq-dark {
+            color: #fce2d4;
+            background-color: #6e231b;
+            background-image:
+                repeating-linear-gradient(87deg, rgba(35, 5, 5, 0.28) 0px, rgba(35, 5, 5, 0.28) 2px, transparent 2px, transparent 7px),
+                linear-gradient(135deg, rgba(145, 45, 35, 0.35), rgba(45, 10, 8, 0.5));
+            box-shadow: inset 0 0 6px rgba(30, 5, 5, 0.5);
+        }
+
+        /* 4. Antik Zeytin Ağacı */
+        .theme-olive .sq-light {
+            color: #3f3a1d;
+            background-color: #dfd4a8;
+            background-image: repeating-radial-gradient(circle at 20% 80%, rgba(110, 98, 45, 0.08) 0px, rgba(110, 98, 45, 0.08) 3px, transparent 3px, transparent 10px);
+        }
+        .theme-olive .sq-dark {
+            color: #f4eed6;
+            background-color: #6b612e;
+            background-image: repeating-radial-gradient(circle at 80% 20%, rgba(35, 30, 10, 0.22) 0px, rgba(35, 30, 10, 0.22) 3px, transparent 3px, transparent 11px);
+            box-shadow: inset 0 0 5px rgba(25, 22, 8, 0.45);
+        }
+
+        /* 5. Asya Bambu */
+        .theme-bamboo .sq-light {
+            color: #4b421c;
+            background-color: #ece0b0;
+            background-image:
+                repeating-linear-gradient(90deg, rgba(145, 125, 55, 0.14) 0px, rgba(145, 125, 55, 0.14) 1px, transparent 1px, transparent 12px),
+                linear-gradient(90deg, rgba(255,255,255,0.2), transparent 50%, rgba(140,115,45,0.15));
+        }
+        .theme-bamboo .sq-dark {
+            color: #fbf5dc;
+            background-color: #9e863c;
+            background-image:
+                repeating-linear-gradient(90deg, rgba(60, 48, 15, 0.24) 0px, rgba(60, 48, 15, 0.24) 1px, transparent 1px, transparent 12px),
+                linear-gradient(90deg, rgba(255,235,170,0.12), transparent 50%, rgba(50,40,10,0.28));
+        }
+
+        /* 6. Abanoz & Fildişi */
+        .theme-ebony .sq-light {
+            color: #292524;
+            background-color: #e7e1d5;
+            background-image: repeating-linear-gradient(91deg, rgba(100,90,75,0.08) 0px, rgba(100,90,75,0.08) 2px, transparent 2px, transparent 9px);
+        }
+        .theme-ebony .sq-dark {
+            color: #e7e1d5;
+            background-color: #26211e;
+            background-image: repeating-linear-gradient(89deg, rgba(0,0,0,0.45) 0px, rgba(0,0,0,0.45) 2px, transparent 2px, transparent 7px);
+            box-shadow: inset 0 0 6px rgba(0,0,0,0.65);
+        }
+
+        /* 7. Chess.com Klasik Yeşil */
+        .theme-green .sq-light { background-color: #ebecd0; color: #739552; }
+        .theme-green .sq-dark { background-color: #739552; color: #ebecd0; }
+
+        /* 8. İtalyan Carrara Mermer */
+        .theme-marble .sq-light {
+            color: #1e293b;
+            background-color: #f1f5f9;
+            background-image: linear-gradient(125deg, transparent 35%, rgba(148,163,184,0.28) 42%, transparent 48%, rgba(100,116,139,0.2) 70%, transparent 76%);
+        }
+        .theme-marble .sq-dark {
+            color: #f1f5f9;
+            background-color: #1e293b;
+            background-image: linear-gradient(125deg, transparent 30%, rgba(255,255,255,0.12) 38%, transparent 44%, rgba(148,163,184,0.14) 68%, transparent 74%);
+        }
+
+        /* 9. Zümrüt Yeşim Taşı */
+        .theme-jade .sq-light {
+            color: #064e3b;
+            background-color: #d1fae5;
+            background-image: radial-gradient(circle at 30% 30%, rgba(255,255,255,0.55), rgba(52,211,153,0.25));
+        }
+        .theme-jade .sq-dark {
+            color: #ecfdf5;
+            background-color: #047857;
+            background-image: radial-gradient(circle at 70% 70%, rgba(16,185,129,0.35), rgba(6,78,59,0.65));
+        }
+
+        /* 10. Altın & Obsidyen */
+        .theme-gold .sq-light {
+            color: #272009;
+            background: linear-gradient(135deg, #fde047 0%, #ca8a04 100%);
+        }
+        .theme-gold .sq-dark {
+            color: #fde047;
+            background: linear-gradient(135deg, #27272a 0%, #09090b 100%);
+        }
+
+        /* 11. Siber Neon Mor */
+        .theme-cyber .sq-light {
+            color: #f0abfc;
+            background-color: #2e1065;
+            box-shadow: inset 0 0 6px rgba(192, 132, 252, 0.35);
+        }
+        .theme-cyber .sq-dark {
+            color: #c084fc;
+            background-color: #0f0722;
+            box-shadow: inset 0 0 8px rgba(139, 92, 246, 0.35);
+        }
+
+        /* 12. Buzul Kristali */
+        .theme-ice .sq-light {
+            color: #0c4a6e;
+            background: linear-gradient(135deg, #f0f9ff 0%, #bae6fd 100%);
+        }
+        .theme-ice .sq-dark {
+            color: #f0f9ff;
+            background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%);
+        }
+
+        /* 13. Volkanik Lav */
+        .theme-lava .sq-light {
+            color: #450a0a;
+            background: linear-gradient(135deg, #fdba74 0%, #ea580c 100%);
+        }
+        .theme-lava .sq-dark {
+            color: #fed7aa;
+            background: linear-gradient(135deg, #292524 0%, #1c1917 100%);
+        }
+
+        /* 14. Gece Karası */
+        .theme-midnight .sq-light {
+            color: #1e293b;
+            background-color: #94a3b8;
+        }
+        .theme-midnight .sq-dark {
+            color: #cbd5e1;
+            background-color: #1e293b;
+        }
+
+        .sq-selected { background-color: rgba(245, 246, 130, 0.8) !important; background-image: none !important; }
+        .sq-last-move { background-color: rgba(205, 210, 106, 0.65) !important; }
+        .sq-check { background: radial-gradient(circle, rgba(235, 59, 59, 0.92) 0%, rgba(200, 30, 30, 0.65) 60%, transparent 100%) !important; }
+
+        .hint-dot {
+            width: 30%;
+            height: 30%;
+            background-color: rgba(0, 0, 0, 0.28);
+            border-radius: 50%;
+            pointer-events: none;
+        }
+        .hint-capture {
+            width: 82%;
+            height: 82%;
+            border: 5px solid rgba(0, 0, 0, 0.28);
+            border-radius: 50%;
+            pointer-events: none;
+            position: absolute;
+        }
+
+        .piece-container {
+            width: 86%;
+            height: 86%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: transform 0.14s ease;
+            z-index: 10;
+        }
+        .square:hover .piece-container { transform: scale(1.07); }
+
+        .pstyle-neo svg { filter: drop-shadow(0px 3px 2.5px rgba(0,0,0,0.5)); }
+        .pstyle-wood3d svg { filter: drop-shadow(1px 4px 3px rgba(25,10,0,0.65)); }
+        .pstyle-gold svg { filter: drop-shadow(0px 3px 3px rgba(0,0,0,0.65)); }
+        .pstyle-neon svg { filter: drop-shadow(0px 0px 5px rgba(34,211,238,0.85)); }
+        .pstyle-glass svg { filter: drop-shadow(0px 3px 4px rgba(0,0,0,0.45)); opacity: 0.93; }
+        .pstyle-fireice svg { filter: drop-shadow(0px 3px 4px rgba(0,0,0,0.55)); }
+
+        .custom-text-piece {
+            width: 84%;
+            height: 84%;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 900;
+            text-align: center;
+            line-height: 1.05;
+            padding: 2px;
+            word-break: break-word;
+            overflow: hidden;
+            box-shadow: 0 3px 8px rgba(0,0,0,0.5);
+            transition: transform 0.14s ease;
+            z-index: 10;
+        }
+        .custom-piece-w {
+            background: linear-gradient(145deg, #ffffff, #e2e8f0);
+            color: #0f172a;
+            border: 2.5px solid #334155;
+        }
+        .custom-piece-b {
+            background: linear-gradient(145deg, #27272a, #09090b);
+            color: #f8fafc;
+            border: 2.5px solid #a1a1aa;
+        }
+
+        .emoji-piece {
+            font-size: clamp(1.35rem, 3.8vw, 2.3rem);
+            filter: drop-shadow(0 3px 3px rgba(0,0,0,0.55));
+            z-index: 10;
+            line-height: 1;
+        }
+
+        .move-badge-sq {
+            position: absolute;
+            top: 2px;
+            right: 2px;
+            width: 22px;
+            height: 22px;
+            border-radius: 9999px;
+            font-size: 10px;
+            font-weight: 900;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #fff;
+            z-index: 25;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.7);
+            border: 1.5px solid rgba(255,255,255,0.9);
+            pointer-events: none;
+        }
+
+        .btn-chess-green {
+            background-color: #81b64c;
+            box-shadow: 0 4px 0 #5d8734;
+            transition: all 0.1s ease;
+        }
+        .btn-chess-green:hover { background-color: #95cc5c; }
+        .btn-chess-green:active { transform: translateY(2px); box-shadow: 0 2px 0 #5d8734; }
+
+        .btn-chess-dark {
+            background-color: #383531;
+            box-shadow: 0 3px 0 #21201d;
+            transition: all 0.1s ease;
+        }
+        .btn-chess-dark:hover { background-color: #45423d; }
+        .btn-chess-dark:active { transform: translateY(2px); box-shadow: 0 1px 0 #21201d; }
+
+        input[type=range] {
+            -webkit-appearance: none;
+            background: transparent;
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            height: 8px;
+            border-radius: 9999px;
+            background: #21201d;
+            border: 1px solid #45423e;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 20px;
+            width: 20px;
+            border-radius: 50%;
+            background: #81b64c;
+            border: 2px solid #fff;
+            cursor: pointer;
+            margin-top: -7px;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.5);
+        }
+    </style>
+</head>
+<body id="app-body" class="min-h-screen bg-[#312e2b] text-gray-100 bg-cover bg-center bg-fixed">
+
+    <!-- ========================================================= -->
+    <!-- 1. GİRİŞ & KAYIT EKRANI                                   -->
+    <!-- ========================================================= -->
+    <div id="view-auth" class="min-h-screen flex items-center justify-center p-4">
+        <div class="w-full max-w-md bg-[#262421]/95 backdrop-blur-md border border-[#3d3935] rounded-3xl p-6 sm:p-8 shadow-2xl space-y-6">
+            <div class="text-center space-y-2">
+                <div class="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-[#81b64c] text-white shadow-lg mx-auto">
+                    <i data-lucide="crown" class="w-8 h-8"></i>
+                </div>
+                <h1 class="text-3xl font-black tracking-tight text-white">Satranç<span class="text-[#81b64c]">.tr</span></h1>
+                <p class="text-xs text-gray-400">0 ELO'dan Zirveye • Online Arkadaş Maçı • Maç Analizi & Stüdyo</p>
+            </div>
+
+            <div class="grid grid-cols-2 gap-1.5 bg-[#312e2b] p-1.5 rounded-xl border border-[#3d3935]">
+                <button id="auth-tab-login" onclick="switchAuthTab('login')" class="py-2 rounded-lg text-xs font-extrabold bg-[#81b64c] text-white transition">GİRİŞ YAP</button>
+                <button id="auth-tab-register" onclick="switchAuthTab('register')" class="py-2 rounded-lg text-xs font-extrabold text-gray-400 hover:text-white transition">KAYIT OL</button>
+            </div>
+
+            <!-- Giriş Formu -->
+            <form id="form-login" onsubmit="handleLogin(event)" class="space-y-4">
+                <div>
+                    <label class="text-xs font-bold text-gray-400 block mb-1.5">Kullanıcı Adı</label>
+                    <input type="text" id="login-username" required placeholder="Örn: BüyükUsta" class="w-full bg-[#312e2b] border border-[#45423e] rounded-xl px-4 py-3 text-sm text-white outline-none focus:border-[#81b64c]">
+                </div>
+                <div>
+                    <label class="text-xs font-bold text-gray-400 block mb-1.5">Şifre</label>
+                    <input type="password" id="login-password" required placeholder="••••••" class="w-full bg-[#312e2b] border border-[#45423e] rounded-xl px-4 py-3 text-sm text-white outline-none focus:border-[#81b64c]">
+                </div>
+                <button type="submit" class="w-full btn-chess-green text-white font-black py-3.5 rounded-xl text-sm uppercase tracking-wider">Hesaba Giriş Yap</button>
+            </form>
+
+            <!-- Kayıt Formu -->
+            <form id="form-register" onsubmit="handleRegister(event)" class="hidden space-y-4">
+                <div>
+                    <label class="text-xs font-bold text-gray-400 block mb-1.5">Yeni Kullanıcı Adı</label>
+                    <input type="text" id="reg-username" required minlength="2" maxlength="18" placeholder="Örn: AhmetKral" class="w-full bg-[#312e2b] border border-[#45423e] rounded-xl px-4 py-3 text-sm text-white outline-none focus:border-[#81b64c]">
+                </div>
+                <div>
+                    <label class="text-xs font-bold text-gray-400 block mb-1.5">Şifre Belirle</label>
+                    <input type="password" id="reg-password" required minlength="3" placeholder="En az 3 karakter" class="w-full bg-[#312e2b] border border-[#45423e] rounded-xl px-4 py-3 text-sm text-white outline-none focus:border-[#81b64c]">
+                </div>
+                <div>
+                    <label class="text-xs font-bold text-gray-400 block mb-1.5">Başlangıç Avatarı Seç</label>
+                    <div id="reg-avatar-grid" class="grid grid-cols-6 gap-2"></div>
+                </div>
+                <div class="bg-[#312e2b] px-3 py-2 rounded-xl border border-[#45423e] flex items-center justify-between text-xs">
+                    <span class="text-gray-400">Başlangıç Puanı:</span>
+                    <span class="font-black text-[#81b64c]">0 ELO (Çaylak)</span>
+                </div>
+                <button type="submit" class="w-full btn-chess-green text-white font-black py-3.5 rounded-xl text-sm uppercase tracking-wider">Kayıt Ol ve Başla</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- 2. ANA MENÜ (DASHBOARD)                                   -->
+    <!-- ========================================================= -->
+    <div id="view-dashboard" class="hidden min-h-screen flex flex-col lg:flex-row">
+        <!-- Sol Kenar Çubuğu -->
+        <aside class="w-full lg:w-64 bg-[#21201d]/95 border-b lg:border-b-0 lg:border-r border-[#383531] p-4 flex flex-col justify-between shrink-0">
+            <div class="space-y-5">
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center gap-2.5">
+                        <div class="w-10 h-10 rounded-xl bg-[#81b64c] flex items-center justify-center text-white shadow">
+                            <i data-lucide="crown" class="w-6 h-6"></i>
+                        </div>
+                        <div>
+                            <div class="text-xl font-black tracking-tight text-white leading-none">Satranç<span class="text-[#81b64c]">.tr</span></div>
+                            <span class="text-[10px] text-gray-400 font-semibold">Arena & Stüdyo</span>
+                        </div>
+                    </div>
+                    <button onclick="handleLogout()" title="Çıkış Yap" class="lg:hidden p-2 rounded-lg bg-[#312e2b] text-gray-400 hover:text-rose-400">
+                        <i data-lucide="log-out" class="w-4 h-4"></i>
+                    </button>
+                </div>
+
+                <!-- Kullanıcı Özet Kartı -->
+                <div class="bg-[#2b2926] p-3.5 rounded-2xl border border-[#3d3935] flex items-center gap-3">
+                    <div id="dash-avatar" class="w-12 h-12 rounded-xl bg-[#383531] flex items-center justify-center text-2xl shrink-0 border border-[#4a4641] overflow-hidden">♟️</div>
+                    <div class="min-w-0 flex-1">
+                        <div class="flex items-center gap-1.5">
+                            <span id="dash-username" class="font-extrabold text-sm text-white truncate">Oyuncu</span>
+                            <span id="dash-flag" class="text-sm">🇹🇷</span>
+                        </div>
+                        <div class="flex items-center gap-1.5 mt-0.5">
+                            <span id="dash-elo" class="text-xs font-black text-[#81b64c]">0</span>
+                            <span class="text-[10px] text-gray-400">ELO</span>
+                            <span id="dash-rank-badge" class="text-[10px] px-1.5 py-0.5 rounded bg-[#383531] text-amber-300 font-bold">Çaylak</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Menü Sekmeleri -->
+                <nav class="grid grid-cols-2 lg:grid-cols-1 gap-1.5">
+                    <button id="dnav-home" onclick="switchDashboardSection('home')" class="flex items-center gap-2.5 px-3.5 py-3 rounded-xl text-xs font-extrabold bg-[#81b64c] text-white transition">
+                        <i data-lucide="swords" class="w-4 h-4"></i>
+                        <span>Oyna & Botlar</span>
+                    </button>
+                    <button id="dnav-friends" onclick="switchDashboardSection('friends')" class="flex items-center gap-2.5 px-3.5 py-3 rounded-xl text-xs font-extrabold text-gray-300 hover:bg-[#312e2b] transition">
+                        <i data-lucide="users" class="w-4 h-4 text-sky-400"></i>
+                        <span>Arkadaşla Online</span>
+                    </button>
+                    <button id="dnav-customize" onclick="switchDashboardSection('customize')" class="flex items-center gap-2.5 px-3.5 py-3 rounded-xl text-xs font-extrabold text-gray-300 hover:bg-[#312e2b] transition">
+                        <i data-lucide="palette" class="w-4 h-4 text-amber-400"></i>
+                        <span>Görünüm Stüdyosu</span>
+                    </button>
+                    <button id="dnav-profile" onclick="switchDashboardSection('profile')" class="flex items-center gap-2.5 px-3.5 py-3 rounded-xl text-xs font-extrabold text-gray-300 hover:bg-[#312e2b] transition">
+                        <i data-lucide="user-cog" class="w-4 h-4 text-purple-400"></i>
+                        <span>Profil & Geçmiş</span>
+                    </button>
+                </nav>
+            </div>
+
+            <div class="hidden lg:block pt-4 border-t border-[#383531] space-y-2">
+                <div class="text-[11px] text-gray-400 flex justify-between px-1">
+                    <span>İstatistik:</span>
+                    <span id="dash-stats" class="font-bold text-gray-200">0G / 0M / 0B</span>
+                </div>
+                <button onclick="handleLogout()" class="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-[#312e2b] hover:bg-rose-950/60 text-gray-300 hover:text-rose-300 text-xs font-bold border border-[#3d3935] transition">
+                    <i data-lucide="log-out" class="w-4 h-4"></i> Çıkış Yap
+                </button>
+            </div>
+        </aside>
+
+        <!-- Ana İçerik Alanı -->
+        <main class="flex-1 p-4 sm:p-6 lg:p-8 max-w-6xl mx-auto w-full space-y-6">
+
+            <!-- BÖLÜM A: OYNA & BOTLAR -->
+            <div id="dash-sec-home" class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <div class="lg:col-span-7 bg-[#262421]/95 p-5 sm:p-6 rounded-2xl border border-[#383531] space-y-5">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <h2 class="text-xl font-black text-white flex items-center gap-2">
+                                <i data-lucide="bot" class="w-6 h-6 text-[#81b64c]"></i>
+                                Bota Karşı Oyna
+                            </h2>
+                            <p class="text-xs text-gray-400">Botun ELO gücünü ayarla, maç sonunda hamle analizini incele!</p>
+                        </div>
+                        <span id="bot-elo-badge" class="px-3 py-1 rounded-xl bg-[#81b64c]/20 border border-[#81b64c] text-[#81b64c] font-black text-sm">1000 ELO</span>
+                    </div>
+
+                    <!-- Bot ELO Kaydırıcısı -->
+                    <div class="bg-[#312e2b] p-4 rounded-xl border border-[#45423e] space-y-3">
+                        <div class="flex justify-between text-xs font-bold">
+                            <span class="text-gray-400">Bot ELO Seviyesi</span>
+                            <span id="bot-persona-name" class="text-amber-300">Kulüp Oyuncusu (1000 ELO)</span>
+                        </div>
+                        <input type="range" id="bot-elo-slider" min="100" max="2500" step="50" value="1000" oninput="updateBotEloSelection(this.value)" class="w-full">
+                        <div class="grid grid-cols-5 gap-1.5 pt-1">
+                            <button onclick="updateBotEloSelection(250)" class="py-1.5 rounded-lg bg-[#262421] hover:bg-[#383531] text-[11px] font-bold border border-[#45423e]">Acemi<br><span class="text-gray-400">250</span></button>
+                            <button onclick="updateBotEloSelection(600)" class="py-1.5 rounded-lg bg-[#262421] hover:bg-[#383531] text-[11px] font-bold border border-[#45423e]">Amatör<br><span class="text-gray-400">600</span></button>
+                            <button onclick="updateBotEloSelection(1000)" class="py-1.5 rounded-lg bg-[#262421] hover:bg-[#383531] text-[11px] font-bold border border-[#45423e]">Kulüp<br><span class="text-gray-400">1000</span></button>
+                            <button onclick="updateBotEloSelection(1500)" class="py-1.5 rounded-lg bg-[#262421] hover:bg-[#383531] text-[11px] font-bold border border-[#45423e]">Usta<br><span class="text-gray-400">1500</span></button>
+                            <button onclick="updateBotEloSelection(2200)" class="py-1.5 rounded-lg bg-[#262421] hover:bg-[#383531] text-[11px] font-bold border border-[#45423e]">Büyükusta<br><span class="text-gray-400">2200</span></button>
+                        </div>
+                    </div>
+
+                    <!-- Taraf ve Süre Seçimi -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div class="bg-[#312e2b] p-3.5 rounded-xl border border-[#45423e] space-y-2">
+                            <label class="text-xs font-bold text-gray-400 block">Oynayacağın Taraf</label>
+                            <div class="grid grid-cols-3 gap-1.5">
+                                <button id="side-btn-w" onclick="selectPreferredSide('w')" class="py-2 rounded-lg bg-[#81b64c] text-white text-xs font-extrabold">♔ Beyaz</button>
+                                <button id="side-btn-r" onclick="selectPreferredSide('r')" class="py-2 rounded-lg bg-[#262421] text-gray-300 text-xs font-extrabold">🎲 Rastgele</button>
+                                <button id="side-btn-b" onclick="selectPreferredSide('b')" class="py-2 rounded-lg bg-[#262421] text-gray-300 text-xs font-extrabold">♚ Siyah</button>
+                            </div>
+                        </div>
+
+                        <div class="bg-[#312e2b] p-3.5 rounded-xl border border-[#45423e] space-y-2">
+                            <label class="text-xs font-bold text-gray-400 block">Maç Süresi</label>
+                            <div class="grid grid-cols-4 gap-1">
+                                <button id="time-btn-180" onclick="selectTimeControl(180)" class="py-2 rounded-lg bg-[#262421] text-gray-300 text-xs font-extrabold">3 dk</button>
+                                <button id="time-btn-300" onclick="selectTimeControl(300)" class="py-2 rounded-lg bg-[#262421] text-gray-300 text-xs font-extrabold">5 dk</button>
+                                <button id="time-btn-600" onclick="selectTimeControl(600)" class="py-2 rounded-lg bg-[#81b64c] text-white text-xs font-extrabold">10 dk</button>
+                                <button id="time-btn-0" onclick="selectTimeControl(0)" class="py-2 rounded-lg bg-[#262421] text-gray-300 text-xs font-extrabold">∞</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                        <button onclick="startBotGame()" class="btn-chess-green text-white font-black py-4 rounded-2xl text-sm uppercase tracking-wide flex items-center justify-center gap-2">
+                            <i data-lucide="play" class="w-5 h-5"></i> Bota Karşı Başla
+                        </button>
+                        <button onclick="startLocalTwoPlayer()" class="btn-chess-dark text-white font-extrabold py-4 rounded-2xl text-sm flex items-center justify-center gap-2 border border-[#45423e]">
+                            <i data-lucide="smartphone" class="w-5 h-5 text-amber-400"></i> Aynı Cihazda 2 Kişilik
+                        </button>
+                    </div>
+
+                    <!-- Dinamik ELO Kuralları Bilgi Kutusu -->
+                    <div class="bg-[#21201d] p-3.5 rounded-xl border border-[#383531] text-xs space-y-1.5">
+                        <div class="font-extrabold text-amber-300 flex items-center gap-1.5">
+                            <i data-lucide="trending-up" class="w-4 h-4"></i> Dinamik ELO Puanlama Sistemi (Minimum 0 ELO)
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] text-gray-300">
+                            <div class="bg-[#2b2926] p-2 rounded-lg">
+                                <span class="font-bold text-white">0 - 999 ELO:</span> Galibiyet <span class="text-[#81b64c] font-bold">+20</span> • Beraberlik <span class="text-amber-300 font-bold">-5</span> • Mağlubiyet <span class="text-rose-400 font-bold">-20</span>
+                            </div>
+                            <div class="bg-[#2b2926] p-2 rounded-lg">
+                                <span class="font-bold text-white">1000+ ELO:</span> Galibiyet <span class="text-[#81b64c] font-bold">+10</span> • Beraberlik <span class="text-amber-300 font-bold">-7</span> • Mağlubiyet <span class="text-rose-400 font-bold">-20</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Sağ Özet Sütunu -->
+                <div class="lg:col-span-5 space-y-4">
+                    <div class="bg-[#262421]/95 p-4 rounded-2xl border border-[#383531] space-y-3">
+                        <div class="flex items-center justify-between">
+                            <h4 class="text-xs font-bold uppercase text-gray-400">Aktif Taş & Tahta Teması</h4>
+                            <button onclick="switchDashboardSection('customize')" class="text-xs text-[#81b64c] font-bold hover:underline">Stüdyoyu Aç →</button>
+                        </div>
+                        <div id="dash-piece-preview" class="grid grid-cols-6 gap-1.5 bg-[#312e2b] p-2.5 rounded-xl border border-[#3d3935]"></div>
+                        <div class="flex items-center justify-between text-[11px] text-gray-400 pt-1">
+                            <span>Tahta: <strong id="dash-active-board-name" class="text-white">Kraliyet Ceviz</strong></span>
+                            <span>Taş: <strong id="dash-active-piece-name" class="text-white">Neo Klasik</strong></span>
+                        </div>
+                    </div>
+
+                    <div class="bg-[#262421]/95 p-4 rounded-2xl border border-[#383531] space-y-2.5">
+                        <h4 class="text-xs font-bold uppercase text-gray-400">Son Maçların & ELO Değişimi</h4>
+                        <div id="dash-recent-matches" class="space-y-2 max-h-56 overflow-y-auto text-xs">
+                            <div class="text-gray-500 italic text-center py-6">Henüz tamamlanmış maç yok.</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- BÖLÜM B: GERÇEK ZAMANLI ONLINE ARKADAŞ ODASI -->
+            <div id="dash-sec-friends" class="hidden space-y-5">
+                <div class="bg-[#262421]/95 p-6 rounded-2xl border border-[#383531] space-y-5">
+                    <div>
+                        <h2 class="text-xl font-black text-white flex items-center gap-2">
+                            <i data-lucide="wifi" class="w-6 h-6 text-sky-400"></i>
+                            Arkadaşınla Online Oyna (Gerçek Zamanlı P2P & Çoklu Sekme)
+                        </h2>
+                        <p class="text-xs text-gray-400 mt-1">İster aynı bilgisayarda iki farklı tarayıcı sekmesinden, ister farklı cihazlardan oda koduyla anında bağlanın.</p>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <!-- Oda Kur -->
+                        <div class="bg-[#312e2b] p-5 rounded-2xl border border-[#45423e] space-y-4">
+                            <div class="flex items-center gap-2 text-sm font-extrabold text-[#81b64c]">
+                                <i data-lucide="plus-circle" class="w-5 h-5"></i> 1. Yeni Oda Kur (Beyaz Taşlar)
+                            </div>
+                            <p class="text-xs text-gray-300">Oda oluştur ve çıkan kodu arkadaşına gönder. Arkadaşın kodu girdiğinde maç otomatik başlar.</p>
+                            <button onclick="createOnlineRoom()" class="w-full btn-chess-green text-white font-black py-3 rounded-xl text-xs uppercase tracking-wider">Oda Oluştur</button>
+
+                            <div id="room-host-box" class="hidden bg-[#262421] p-4 rounded-xl border border-[#81b64c]/50 space-y-3">
+                                <div class="text-[11px] text-gray-400">Paylaşılacak Oda Kodu:</div>
+                                <div class="flex items-center gap-2">
+                                    <input type="text" id="generated-room-code" readonly class="flex-1 bg-[#1e1c1a] border border-[#45423e] rounded-lg px-3 py-2 text-sm font-mono font-black text-amber-300 tracking-wider">
+                                    <button onclick="copyRoomCode()" class="bg-[#81b64c] hover:bg-[#95cc5c] text-white font-bold px-3.5 py-2 rounded-lg text-xs flex items-center gap-1">
+                                        <i data-lucide="copy" class="w-3.5 h-3.5"></i> Kopyala
+                                    </button>
+                                </div>
+                                <div id="room-host-status" class="text-xs text-sky-300 font-semibold flex items-center gap-2">
+                                    <span class="w-2.5 h-2.5 rounded-full bg-sky-400 animate-ping"></span>
+                                    <span>Arkadaşının bağlanması bekleniyor...</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Odaya Katıl -->
+                        <div class="bg-[#312e2b] p-5 rounded-2xl border border-[#45423e] space-y-4">
+                            <div class="flex items-center gap-2 text-sm font-extrabold text-sky-400">
+                                <i data-lucide="log-in" class="w-5 h-5"></i> 2. Arkadaşının Odasına Katıl (Siyah Taşlar)
+                            </div>
+                            <p class="text-xs text-gray-300">Arkadaşının oluşturduğu oda kodunu aşağıya yapıştır ve bağlan.</p>
+                            <input type="text" id="join-room-input" placeholder="Örn: SATRANC-4821" class="w-full bg-[#262421] border border-[#45423e] rounded-xl px-4 py-3 text-sm font-mono font-bold text-white uppercase outline-none focus:border-sky-400">
+                            <button onclick="joinOnlineRoom()" class="w-full bg-sky-600 hover:bg-sky-500 text-white font-black py-3 rounded-xl text-xs uppercase tracking-wider shadow-lg transition">Odaya Bağlan</button>
+                            <div id="room-join-status" class="text-xs text-gray-400"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- BÖLÜM C: DEVASA GÖRÜNÜM & TEMA STÜDYOSU -->
+            <div id="dash-sec-customize" class="hidden space-y-5">
+                <div class="flex flex-wrap items-center justify-between gap-3 bg-[#262421]/95 p-4 rounded-2xl border border-[#383531]">
+                    <div>
+                        <h3 class="text-lg font-black text-white flex items-center gap-2">
+                            <i data-lucide="sparkles" class="w-5 h-5 text-amber-400"></i>
+                            Görünüm & Tema Stüdyosu
+                        </h3>
+                        <p class="text-xs text-gray-400">14 Gerçekçi Odun & Taş Tahta • 12 Özel Taş Koleksiyonu • 14+ Arka Plan</p>
+                    </div>
+                    <button onclick="saveUserPreferences()" class="btn-chess-green text-white font-extrabold px-5 py-2.5 rounded-xl text-xs uppercase tracking-wide flex items-center gap-2">
+                        <i data-lucide="check" class="w-4 h-4"></i> Kaydet ve Uygula
+                    </button>
+                </div>
+
+                <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+                    <!-- SOL: CANLI MİNİ SATRANÇ TAHTASI ÖNİZLEME -->
+                    <div class="xl:col-span-4 bg-[#262421]/95 p-4 rounded-2xl border border-[#383531] space-y-3 xl:sticky xl:top-6">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-extrabold uppercase text-[#81b64c]">Canlı Tahta Önizlemesi</span>
+                            <span class="text-[11px] bg-[#312e2b] px-2.5 py-0.5 rounded-full text-gray-300 border border-[#45423e]">Canlı</span>
+                        </div>
+                        <div id="studio-preview-frame" class="board-frame wood-frame">
+                            <div id="studio-preview-board" class="chess-board theme-walnut w-full"></div>
+                        </div>
+                        <p class="text-[11px] text-gray-400 text-center">Seçtiğin tahta dokusu, taş seti, özel yazılar ve arka plan anında burada ve oyunda güncellenir.</p>
+                    </div>
+
+                    <!-- SAĞ: KATEGORİLİ SEÇİM GALERİLERİ -->
+                    <div class="xl:col-span-8 space-y-5">
+                        <!-- 1. SATRANÇ TAHTASI GALERİSİ (14 TEMA) -->
+                        <div class="bg-[#262421]/95 p-5 rounded-2xl border border-[#383531] space-y-3">
+                            <div class="flex items-center justify-between">
+                                <h4 class="text-sm font-extrabold text-white flex items-center gap-2">
+                                    <i data-lucide="grid" class="w-4 h-4 text-amber-400"></i>
+                                    1. Satranç Tahtası Temaları (14 Gerçekçi Odun & Taş Dokusu)
+                                </h4>
+                                <span class="text-[11px] text-amber-300 font-bold">Ahşap Damar Efektli</span>
+                            </div>
+                            <div id="studio-boards-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5"></div>
+                        </div>
+
+                        <!-- 2. TAŞ SETİ GALERİSİ (12 SET + ÖZEL YAZI EDİTÖRÜ) -->
+                        <div class="bg-[#262421]/95 p-5 rounded-2xl border border-[#383531] space-y-4">
+                            <div class="flex items-center justify-between">
+                                <h4 class="text-sm font-extrabold text-white flex items-center gap-2">
+                                    <i data-lucide="crown" class="w-4 h-4 text-sky-400"></i>
+                                    2. Satranç Taşı Koleksiyonu (12 Farklı Stil + Özel Yazı)
+                                </h4>
+                            </div>
+                            <div id="studio-pieces-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5"></div>
+
+                            <!-- Özel Yazı Yazma Alanı -->
+                            <div class="bg-[#312e2b] p-4 rounded-xl border border-[#45423e] space-y-3">
+                                <div class="flex flex-wrap items-center justify-between gap-2">
+                                    <span class="text-xs font-extrabold text-amber-300">✏️ Taşların Üzerine İstediğini Yaz (Özel Yazı Modu)</span>
+                                    <div class="flex flex-wrap gap-1.5">
+                                        <button onclick="applyPresetLabels('emoji')" class="text-[11px] bg-[#262421] hover:bg-[#383531] px-2.5 py-1 rounded-lg border border-[#45423e]">👑 Emojiler</button>
+                                        <button onclick="applyPresetLabels('fun')" class="text-[11px] bg-[#262421] hover:bg-[#383531] px-2.5 py-1 rounded-lg border border-[#45423e]">🔥 Kral / Asker</button>
+                                        <button onclick="applyPresetLabels('short')" class="text-[11px] bg-[#262421] hover:bg-[#383531] px-2.5 py-1 rounded-lg border border-[#45423e]">Ş-V-K-F-A-P</button>
+                                    </div>
+                                </div>
+                                <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                                    <div>
+                                        <label class="text-[11px] text-gray-400 block mb-1">♔ Şah (King)</label>
+                                        <input type="text" maxlength="8" id="dlabel-k" value="ŞAH" oninput="updatePieceLabel('k', this.value)" class="w-full bg-[#262421] border border-[#45423e] rounded-lg px-3 py-1.5 text-xs text-white font-bold outline-none focus:border-[#81b64c]">
+                                    </div>
+                                    <div>
+                                        <label class="text-[11px] text-gray-400 block mb-1">♕ Vezir (Queen)</label>
+                                        <input type="text" maxlength="8" id="dlabel-q" value="VEZİR" oninput="updatePieceLabel('q', this.value)" class="w-full bg-[#262421] border border-[#45423e] rounded-lg px-3 py-1.5 text-xs text-white font-bold outline-none focus:border-[#81b64c]">
+                                    </div>
+                                    <div>
+                                        <label class="text-[11px] text-gray-400 block mb-1">♖ Kale (Rook)</label>
+                                        <input type="text" maxlength="8" id="dlabel-r" value="KALE" oninput="updatePieceLabel('r', this.value)" class="w-full bg-[#262421] border border-[#45423e] rounded-lg px-3 py-1.5 text-xs text-white font-bold outline-none focus:border-[#81b64c]">
+                                    </div>
+                                    <div>
+                                        <label class="text-[11px] text-gray-400 block mb-1">♗ Fil (Bishop)</label>
+                                        <input type="text" maxlength="8" id="dlabel-b" value="FİL" oninput="updatePieceLabel('b', this.value)" class="w-full bg-[#262421] border border-[#45423e] rounded-lg px-3 py-1.5 text-xs text-white font-bold outline-none focus:border-[#81b64c]">
+                                    </div>
+                                    <div>
+                                        <label class="text-[11px] text-gray-400 block mb-1">♘ At (Knight)</label>
+                                        <input type="text" maxlength="8" id="dlabel-n" value="AT" oninput="updatePieceLabel('n', this.value)" class="w-full bg-[#262421] border border-[#45423e] rounded-lg px-3 py-1.5 text-xs text-white font-bold outline-none focus:border-[#81b64c]">
+                                    </div>
+                                    <div>
+                                        <label class="text-[11px] text-gray-400 block mb-1">♙ Piyon (Pawn)</label>
+                                        <input type="text" maxlength="8" id="dlabel-p" value="PİYON" oninput="updatePieceLabel('p', this.value)" class="w-full bg-[#262421] border border-[#45423e] rounded-lg px-3 py-1.5 text-xs text-white font-bold outline-none focus:border-[#81b64c]">
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 3. SAYFA ARKA PLAN GALERİSİ (14 ATMOSFER + RESİM YÜKLE / URL) -->
+                        <div class="bg-[#262421]/95 p-5 rounded-2xl border border-[#383531] space-y-4">
+                            <h4 class="text-sm font-extrabold text-white flex items-center gap-2">
+                                <i data-lucide="image" class="w-4 h-4 text-purple-400"></i>
+                                3. Arka Plan Ortamı (14 Hazır Atmosfer + Kendi Resmin)
+                            </h4>
+                            <div id="studio-backgrounds-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5"></div>
+
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-[#383531]">
+                                <div class="flex gap-2">
+                                    <input type="text" id="dbg-url-input" placeholder="Arka plan resim URL'si yapıştır..." class="flex-1 bg-[#312e2b] border border-[#45423e] rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-[#81b64c]">
+                                    <button onclick="applyCustomBgUrl('dbg-url-input')" class="bg-[#81b64c] text-white font-bold px-3.5 py-2 rounded-xl text-xs shrink-0">Uygula</button>
+                                </div>
+                                <label class="flex items-center justify-center gap-2 bg-[#312e2b] hover:bg-[#3c3834] border border-dashed border-[#81b64c] rounded-xl px-3 py-2 text-xs font-bold text-[#81b64c] cursor-pointer transition">
+                                    <i data-lucide="upload" class="w-4 h-4"></i>
+                                    <span>Cihazından Resim Seç</span>
+                                    <input type="file" accept="image/*" onchange="handleLocalBgUpload(event)" class="hidden">
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- BÖLÜM D: PROFİL AYARLARI -->
+            <div id="dash-sec-profile" class="hidden max-w-2xl bg-[#262421]/95 p-6 rounded-2xl border border-[#383531] space-y-5">
+                <h3 class="text-lg font-black text-white flex items-center gap-2">
+                    <i data-lucide="user-cog" class="w-5 h-5 text-purple-400"></i>
+                    Profilini Düzenle
+                </h3>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="text-xs font-bold text-gray-400 block mb-1">Görünen İsim</label>
+                        <input type="text" id="prof-name-input" maxlength="18" class="w-full bg-[#312e2b] border border-[#45423e] rounded-xl px-3.5 py-2.5 text-sm text-white font-bold outline-none focus:border-[#81b64c]">
+                    </div>
+                    <div>
+                        <label class="text-xs font-bold text-gray-400 block mb-1">Bayrak Seç</label>
+                        <select id="prof-flag-input" class="w-full bg-[#312e2b] border border-[#45423e] rounded-xl px-3.5 py-2.5 text-sm text-white font-bold outline-none focus:border-[#81b64c]">
+                            <option value="🇹🇷">🇹🇷 Türkiye</option>
+                            <option value="🇦🇿">🇦🇿 Azerbaycan</option>
+                            <option value="🇩🇪">🇩🇪 Almanya</option>
+                            <option value="🇺🇸">🇺🇸 ABD</option>
+                            <option value="🇬🇧">🇬🇧 Birleşik Krallık</option>
+                            <option value="🇯🇵">🇯🇵 Japonya</option>
+                            <option value="🇧🇷">🇧🇷 Brezilya</option>
+                            <option value="👑">👑 Kraliyet</option>
+                        </select>
+                    </div>
+                    <div class="sm:col-span-2">
+                        <label class="text-xs font-bold text-gray-400 block mb-1">Avatar (Emoji veya Resim Linki)</label>
+                        <input type="text" id="prof-avatar-input" class="w-full bg-[#312e2b] border border-[#45423e] rounded-xl px-3.5 py-2.5 text-sm text-white outline-none focus:border-[#81b64c]">
+                    </div>
+                    <div class="sm:col-span-2">
+                        <label class="text-xs font-bold text-gray-400 block mb-1">Durum Mesajı / Biyografi</label>
+                        <input type="text" id="prof-bio-input" maxlength="60" class="w-full bg-[#312e2b] border border-[#45423e] rounded-xl px-3.5 py-2.5 text-sm text-white outline-none focus:border-[#81b64c]">
+                    </div>
+                </div>
+                <button onclick="saveProfileEdits()" class="btn-chess-green text-white font-black px-6 py-3 rounded-xl text-xs uppercase tracking-wider">Profili Kaydet</button>
+            </div>
+        </main>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- 3. SATRANÇ OYUN & MAÇ ANALİZ EKRANI                       -->
+    <!-- ========================================================= -->
+    <div id="view-game" class="hidden min-h-screen flex flex-col lg:flex-row">
+        <!-- Sol/Orta: Satranç Tahtası ve Oyuncu Çubukları -->
+        <div class="flex-1 flex flex-col items-center justify-center p-3 sm:p-5">
+            <div class="w-full max-w-[540px] space-y-2.5">
+                <!-- Üst Oyuncu (Rakip) -->
+                <div class="flex items-center justify-between bg-[#262421]/95 px-3.5 py-2.5 rounded-xl border border-[#383531]">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        <div id="top-avatar" class="w-10 h-10 rounded-xl bg-[#383531] flex items-center justify-center text-xl shrink-0 border border-[#4a4641] overflow-hidden">🤖</div>
+                        <div class="min-w-0">
+                            <div class="flex items-center gap-1.5">
+                                <span id="top-name" class="font-extrabold text-sm text-white truncate">Bot</span>
+                                <span id="top-flag" class="text-xs">🤖</span>
+                                <span id="top-elo" class="text-xs font-bold text-gray-400">(1000)</span>
+                            </div>
+                            <div id="top-captured" class="flex items-center gap-0.5 text-xs text-gray-300 h-4"></div>
+                        </div>
+                    </div>
+                    <div id="top-clock" class="px-3 py-1.5 rounded-lg bg-[#1e1c1a] text-gray-400 font-mono font-bold text-base border border-[#383531]">10:00</div>
+                </div>
+
+                <!-- TAHTA -->
+                <div class="relative w-full">
+                    <div id="main-board-frame" class="board-frame wood-frame w-full">
+                        <div id="chess-board" class="chess-board theme-walnut w-full"></div>
+                    </div>
+
+                    <!-- Bot Düşünüyor Göstergesi -->
+                    <div id="bot-thinking-pill" class="hidden absolute top-3 left-1/2 -translate-x-1/2 bg-[#21201d]/95 text-amber-300 text-xs font-extrabold px-3.5 py-1.5 rounded-full border border-amber-500/40 shadow-lg flex items-center gap-2 z-30">
+                        <span class="w-2 h-2 rounded-full bg-amber-400 animate-ping"></span>
+                        <span>Bot hamle hesaplıyor...</span>
+                    </div>
+
+                    <!-- Piyon Terfi Modalı -->
+                    <div id="promotion-overlay" class="hidden absolute inset-0 bg-black/75 backdrop-blur-sm rounded-2xl flex items-center justify-center z-40">
+                        <div class="bg-[#262421] p-5 rounded-2xl border border-[#45423e] text-center space-y-3 shadow-2xl">
+                            <div class="text-sm font-black text-white">Piyon Terfisi Seç</div>
+                            <div id="promotion-choices" class="grid grid-cols-4 gap-2"></div>
+                        </div>
+                    </div>
+
+                    <!-- Maç Sonu Modalı -->
+                    <div id="gameover-overlay" class="hidden absolute inset-0 bg-black/80 backdrop-blur-sm rounded-2xl flex items-center justify-center p-4 z-40">
+                        <div class="w-full max-w-sm bg-[#262421] border border-[#45423e] rounded-3xl p-6 text-center space-y-4 shadow-2xl">
+                            <div id="go-icon" class="text-4xl">🏆</div>
+                            <div>
+                                <h3 id="go-title" class="text-2xl font-black text-white">Kazandın!</h3>
+                                <p id="go-subtitle" class="text-xs text-gray-400 mt-1">Şah Mat ile galibiyet</p>
+                            </div>
+                            <div id="go-elo-box" class="bg-[#312e2b] p-3.5 rounded-2xl border border-[#45423e] flex items-center justify-around">
+                                <div>
+                                    <div class="text-[10px] text-gray-400 uppercase font-bold">ELO Değişimi</div>
+                                    <div id="go-elo-delta" class="text-xl font-black text-[#81b64c]">+20</div>
+                                </div>
+                                <div class="h-8 w-px bg-[#45423e]"></div>
+                                <div>
+                                    <div class="text-[10px] text-gray-400 uppercase font-bold">Yeni ELO</div>
+                                    <div id="go-new-elo" class="text-xl font-black text-white">20</div>
+                                </div>
+                            </div>
+                            <div class="space-y-2 pt-1">
+                                <button onclick="startPostGameReview()" class="w-full bg-sky-600 hover:bg-sky-500 text-white font-black py-3 rounded-xl text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg transition">
+                                    <i data-lucide="search-check" class="w-4 h-4"></i> Maç Analizini İncele
+                                </button>
+                                <div class="grid grid-cols-2 gap-2">
+                                    <button onclick="rematchGame()" class="btn-chess-green text-white font-extrabold py-2.5 rounded-xl text-xs">Tekrar Oyna</button>
+                                    <button onclick="returnToDashboard()" class="btn-chess-dark text-gray-200 font-extrabold py-2.5 rounded-xl text-xs border border-[#45423e]">Ana Menü</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Alt Oyuncu (Kullanıcı) -->
+                <div class="flex items-center justify-between bg-[#262421]/95 px-3.5 py-2.5 rounded-xl border border-[#383531]">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        <div id="bot-avatar" class="w-10 h-10 rounded-xl bg-[#383531] flex items-center justify-center text-xl shrink-0 border border-[#4a4641] overflow-hidden">♟️</div>
+                        <div class="min-w-0">
+                            <div class="flex items-center gap-1.5">
+                                <span id="bot-name" class="font-extrabold text-sm text-white truncate">Sen</span>
+                                <span id="bot-flag" class="text-xs">🇹🇷</span>
+                                <span id="bot-elo" class="text-xs font-bold text-[#81b64c]">(0)</span>
+                            </div>
+                            <div id="bot-captured" class="flex items-center gap-0.5 text-xs text-gray-300 h-4"></div>
+                        </div>
+                    </div>
+                    <div id="bot-clock" class="px-3 py-1.5 rounded-lg bg-[#1e1c1a] text-white font-mono font-bold text-base border border-[#81b64c]">10:00</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Sağ Panel: Hamleler, Maç Analizi, Sohbet ve Kontroller -->
+        <aside class="w-full lg:w-96 bg-[#262421]/95 border-t lg:border-t-0 lg:border-l border-[#383531] p-4 flex flex-col justify-between gap-4 shrink-0">
+            <div class="space-y-3 flex-1 flex flex-col min-h-0">
+                <div class="flex items-center justify-between">
+                    <span id="game-mode-label" class="text-xs font-black uppercase tracking-wider text-[#81b64c]">Bot Maçı</span>
+                    <button onclick="returnToDashboard()" class="text-xs text-gray-400 hover:text-white flex items-center gap-1 font-bold">
+                        <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i> Ana Menü
+                    </button>
+                </div>
+
+                <!-- Maç Sonu Analiz Özeti Paneli -->
+                <div id="review-summary-panel" class="hidden bg-[#312e2b] p-3.5 rounded-2xl border border-sky-500/40 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-black text-sky-300 flex items-center gap-1.5">
+                            <i data-lucide="bar-chart-2" class="w-4 h-4"></i> Maç Analizi Raporu
+                        </span>
+                        <span id="review-accuracy" class="text-xs font-black bg-sky-500/20 text-sky-300 px-2.5 py-0.5 rounded-full">Doğruluk: %0</span>
+                    </div>
+                    <div class="grid grid-cols-4 gap-1.5 text-center text-[11px]">
+                        <div class="bg-[#262421] p-2 rounded-xl border border-cyan-500/40">
+                            <div class="font-black text-cyan-400">!!</div>
+                            <div id="cnt-brilliant" class="font-black text-white text-sm">0</div>
+                            <div class="text-[10px] text-gray-400">Mükemmel</div>
+                        </div>
+                        <div class="bg-[#262421] p-2 rounded-xl border border-emerald-500/40">
+                            <div class="font-black text-emerald-400">!</div>
+                            <div id="cnt-good" class="font-black text-white text-sm">0</div>
+                            <div class="text-[10px] text-gray-400">İyi</div>
+                        </div>
+                        <div class="bg-[#262421] p-2 rounded-xl border border-amber-500/40">
+                            <div class="font-black text-amber-400">?!</div>
+                            <div id="cnt-inaccuracy" class="font-black text-white text-sm">0</div>
+                            <div class="text-[10px] text-gray-400">Kötü</div>
+                        </div>
+                        <div class="bg-[#262421] p-2 rounded-xl border border-rose-500/40">
+                            <div class="font-black text-rose-400">??</div>
+                            <div id="cnt-blunder" class="font-black text-white text-sm">0</div>
+                            <div class="text-[10px] text-gray-400">Berbat</div>
+                        </div>
+                    </div>
+                    <div id="review-move-comment" class="text-xs bg-[#262421] p-2.5 rounded-xl text-gray-200 border border-[#45423e]">
+                        Hamleleri incelemek için aşağıdaki listeden bir hamleye tıkla veya ok tuşlarını kullan.
+                    </div>
+                    <div class="grid grid-cols-4 gap-1.5">
+                        <button onclick="stepReview(0)" class="py-1.5 rounded-lg bg-[#262421] hover:bg-[#383531] text-xs font-bold">⏮</button>
+                        <button onclick="stepReview(reviewIndex - 1)" class="py-1.5 rounded-lg bg-[#262421] hover:bg-[#383531] text-xs font-bold">◀ Geri</button>
+                        <button onclick="stepReview(reviewIndex + 1)" class="py-1.5 rounded-lg bg-[#262421] hover:bg-[#383531] text-xs font-bold">İleri ▶</button>
+                        <button onclick="stepReview(analyzedMoves.length - 1)" class="py-1.5 rounded-lg bg-[#262421] hover:bg-[#383531] text-xs font-bold">⏭</button>
+                    </div>
+                </div>
+
+                <!-- Hamle Geçmişi Listesi -->
+                <div class="flex-1 bg-[#1e1c1a] rounded-xl border border-[#383531] p-2.5 overflow-y-auto min-h-[160px] max-h-[280px]">
+                    <div id="move-list" class="space-y-1 text-xs">
+                        <div class="text-gray-500 italic text-center py-6">Oyun başladığında hamleler burada görünür.</div>
+                    </div>
+                </div>
+
+                <!-- Online Arkadaş Sohbet Kutusu -->
+                <div id="online-chat-box" class="hidden bg-[#1e1c1a] rounded-xl border border-[#383531] p-2.5 space-y-2">
+                    <div class="text-[11px] font-bold text-sky-400">Canlı Maç Sohbeti</div>
+                    <div id="chat-messages" class="h-24 overflow-y-auto space-y-1 text-xs"></div>
+                    <form onsubmit="sendChatMessage(event)" class="flex gap-1.5">
+                        <input type="text" id="chat-input" placeholder="Mesaj yaz..." class="flex-1 bg-[#262421] border border-[#45423e] rounded-lg px-2.5 py-1.5 text-xs text-white outline-none">
+                        <button type="submit" class="bg-sky-600 text-white font-bold px-3 py-1.5 rounded-lg text-xs">Gönder</button>
+                    </form>
+                </div>
+            </div>
+
+            <!-- Alt Oyun Kontrolleri -->
+            <div class="space-y-2.5">
+                <div class="grid grid-cols-4 gap-1.5">
+                    <button onclick="flipBoard()" title="Tahtayı Çevir" class="btn-chess-dark py-2.5 rounded-xl flex items-center justify-center text-gray-200">
+                        <i data-lucide="repeat" class="w-4 h-4"></i>
+                    </button>
+                    <button onclick="toggleSound()" id="btn-sound-toggle" title="Sesi Aç/Kapat" class="btn-chess-dark py-2.5 rounded-xl flex items-center justify-center text-[#81b64c]">
+                        <i data-lucide="volume-2" class="w-4 h-4"></i>
+                    </button>
+                    <button onclick="offerDraw()" title="Beraberlik Teklif Et" class="btn-chess-dark py-2.5 rounded-xl flex items-center justify-center text-amber-300 text-xs font-black">½</button>
+                    <button onclick="resignGame()" title="Terk Et (Pes Et)" class="btn-chess-dark py-2.5 rounded-xl flex items-center justify-center text-rose-400">
+                        <i data-lucide="flag" class="w-4 h-4"></i>
+                    </button>
+                </div>
+
+                <!-- Oyun İçi Hızlı Taş & Tahta Değiştirici -->
+                <div class="bg-[#312e2b] p-3 rounded-xl border border-[#3d3935] space-y-2">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-bold text-gray-300">Hızlı Tahta & Taş Değiştir</span>
+                    </div>
+                    <div class="grid grid-cols-2 gap-1.5">
+                        <select id="ingame-board-select" onchange="setBoardTheme(this.value)" class="bg-[#262421] border border-[#45423e] rounded-lg px-2 py-1.5 text-[11px] font-bold text-white outline-none"></select>
+                        <select id="ingame-piece-select" onchange="setPieceStyle(this.value)" class="bg-[#262421] border border-[#45423e] rounded-lg px-2 py-1.5 text-[11px] font-bold text-white outline-none"></select>
+                    </div>
+                </div>
+            </div>
+        </aside>
+    </div>
+
+    <!-- TOAST BİLDİRİM -->
+    <div id="toast-box" class="fixed bottom-5 right-5 bg-[#21201d] border border-[#81b64c] text-white px-4 py-3 rounded-2xl shadow-2xl text-xs font-bold hidden z-50 flex items-center gap-2">
+        <i data-lucide="info" class="w-4 h-4 text-[#81b64c]"></i>
+        <span id="toast-text">Bildirim</span>
+    </div>
+
+    <script>
+        // =========================================================
+        // 1. VERİ MODELLERİ VE KOLEKSİYONLAR
+        // =========================================================
+        const AVATARS = ['♟️', '👑', '🦁', '🐺', '🦅', '🐉', '🔥', '⚡', '🎯', '🧠', '🦊', '🐯'];
+
+        const BOARD_THEMES = [
+            { id: 'walnut', name: 'Kraliyet Ceviz & Akçaağaç', tag: 'Odun', frame: 'wood-frame', lightSwatch: '#e8cfa6', darkSwatch: '#6b3e21' },
+            { id: 'oak', name: 'Turnuva Meşe Ağacı', tag: 'Odun', frame: 'wood-frame', lightSwatch: '#dec08f', darkSwatch: '#8c5a2b' },
+            { id: 'mahogany', name: 'Kızıl Maun & Kiraz', tag: 'Odun', frame: 'wood-frame', lightSwatch: '#eab89b', darkSwatch: '#6e231b' },
+            { id: 'olive', name: 'Antik Zeytin Ağacı', tag: 'Odun', frame: 'wood-frame', lightSwatch: '#dfd4a8', darkSwatch: '#6b612e' },
+            { id: 'bamboo', name: 'Asya Bambu', tag: 'Odun', frame: 'wood-frame', lightSwatch: '#ece0b0', darkSwatch: '#9e863c' },
+            { id: 'ebony', name: 'Abanoz & Fildişi', tag: 'Odun', frame: 'wood-frame', lightSwatch: '#e7e1d5', darkSwatch: '#26211e' },
+            { id: 'green', name: 'Chess.com Klasik Yeşil', tag: 'Klasik', frame: '', lightSwatch: '#ebecd0', darkSwatch: '#739552' },
+            { id: 'marble', name: 'İtalyan Carrara Mermer', tag: 'Taş', frame: 'marble-frame', lightSwatch: '#f1f5f9', darkSwatch: '#1e293b' },
+            { id: 'jade', name: 'Zümrüt Yeşim Taşı', tag: 'Taş', frame: 'marble-frame', lightSwatch: '#d1fae5', darkSwatch: '#047857' },
+            { id: 'gold', name: 'Altın & Obsidyen', tag: 'Lüks', frame: 'gold-frame', lightSwatch: '#facc15', darkSwatch: '#18181b' },
+            { id: 'cyber', name: 'Siber Neon Mor', tag: 'Neon', frame: 'cyber-frame', lightSwatch: '#3b0764', darkSwatch: '#0f0722' },
+            { id: 'ice', name: 'Buzul Kristali', tag: 'Özel', frame: 'marble-frame', lightSwatch: '#e0f2fe', darkSwatch: '#0284c7' },
+            { id: 'lava', name: 'Volkanik Lav', tag: 'Özel', frame: '', lightSwatch: '#f97316', darkSwatch: '#1c1917' },
+            { id: 'midnight', name: 'Gece Karası', tag: 'Modern', frame: '', lightSwatch: '#94a3b8', darkSwatch: '#1e293b' }
+        ];
+
+        const PIECE_SETS = [
+            { id: 'neo', name: 'Neo Klasik 3D', desc: 'Turnuva standardı', wFill: '#ffffff', wStroke: '#1a1a1a', wDetail: '#1a1a1a', bFill: '#262626', bStroke: '#000000', bDetail: '#f3f4f6', cls: 'pstyle-neo' },
+            { id: 'wood3d', name: 'Oymalı Ahşap 3D', desc: 'Şimşir & Gül Ağacı', wFill: '#f3d5a5', wStroke: '#5c3317', wDetail: '#5c3317', bFill: '#5c2d16', bStroke: '#240f05', bDetail: '#f3d5a5', cls: 'pstyle-wood3d' },
+            { id: 'gold', name: 'Kraliyet Altın & Krom', desc: 'Metalik parlak kaplama', wFill: '#facc15', wStroke: '#713f12', wDetail: '#422006', bFill: '#334155', bStroke: '#0f172a', bDetail: '#e2e8f0', cls: 'pstyle-gold' },
+            { id: 'neon', name: 'Siberpunk Neon', desc: 'Parlayan Cyan & Mor', wFill: '#083344', wStroke: '#22d3ee', wDetail: '#67e8f9', bFill: '#2e1065', bStroke: '#e879f9', bDetail: '#f5d0fe', cls: 'pstyle-neon' },
+            { id: 'glass', name: 'Kristal Buz & Safir', desc: 'Yarı saydam cam dokusu', wFill: '#e0f2fe', wStroke: '#0284c7', wDetail: '#0369a1', bFill: '#1e3a8a', bStroke: '#93c5fd', bDetail: '#dbeafe', cls: 'pstyle-glass' },
+            { id: 'fireice', name: 'Ateş & Buzul', desc: 'Buz Mavisi vs Alev Kızılı', wFill: '#bae6fd', wStroke: '#0369a1', wDetail: '#0c4a6e', bFill: '#dc2626', bStroke: '#450a0a', bDetail: '#fef08a', cls: 'pstyle-fireice' },
+            { id: 'emerald', name: 'Zümrüt & Obsidyen', desc: 'Yeşim taşı işlemeli', wFill: '#a7f3d0', wStroke: '#065f46', wDetail: '#064e3b', bFill: '#1c1917', bStroke: '#34d399', bDetail: '#6ee7b7', cls: 'pstyle-neo' },
+            { id: 'crimson', name: 'İmparatorluk Yakutu', desc: 'Fildişi & Bordo', wFill: '#fffbeb', wStroke: '#78350f', wDetail: '#92400e', bFill: '#881337', bStroke: '#4c0519', bDetail: '#fecdd3', cls: 'pstyle-neo' },
+            { id: 'minimal', name: 'Modern Bauhaus', desc: 'Geometrik minimalist', wFill: '#ffffff', wStroke: '#475569', wDetail: '#475569', bFill: '#0f172a', bStroke: '#64748b', bDetail: '#94a3b8', cls: '' },
+            { id: 'royal', name: 'Kraliyet Tacı', desc: 'Altın detaylı kraliyet seti', wFill: '#fef9c3', wStroke: '#854d0e', wDetail: '#ca8a04', bFill: '#1e1b4b', bStroke: '#eab308', bDetail: '#facc15', cls: 'pstyle-gold' },
+            { id: 'emoji', name: 'Emoji Eğlence', desc: '👑 👸 🏰 🧙 🦄 🛡️', cls: '' },
+            { id: 'custom', name: '✏️ Özel Yazı Modu', desc: 'Taşlara istediğini yaz!', cls: '' }
+        ];
+
+        const BG_THEMES = [
+            { id: 'library', name: 'Sıcak Ahşap Kütüphane', css: 'radial-gradient(circle at 25% 20%, rgba(180, 110, 45, 0.25), transparent 55%), linear-gradient(135deg, #2b180c 0%, #170d06 100%)', preview: 'background:linear-gradient(135deg, #4a2811, #170d06);' },
+            { id: 'arena', name: 'Büyükusta Turnuva Salonu', css: 'radial-gradient(circle at 50% 15%, rgba(129, 182, 76, 0.22), transparent 60%), linear-gradient(180deg, #1f2421 0%, #111312 100%)', preview: 'background:radial-gradient(circle at 50% 20%, #3d5a24, #111312);' },
+            { id: 'cosmos', name: 'Gece Gökyüzü', css: 'radial-gradient(circle at 80% 20%, rgba(99, 102, 241, 0.28), transparent 50%), linear-gradient(135deg, #090d16 0%, #0f172a 100%)', preview: 'background:linear-gradient(135deg, #1e1b4b, #090d16);' },
+            { id: 'cyber', name: 'Siberpunk Mor', css: 'radial-gradient(circle at 75% 25%, rgba(192, 38, 211, 0.28), transparent 50%), linear-gradient(135deg, #1e1035 0%, #090514 100%)', preview: 'background:linear-gradient(135deg, #581c87, #090514);' },
+            { id: 'emerald', name: 'Zümrüt Orman Sisi', css: 'radial-gradient(circle at 30% 20%, rgba(16, 185, 129, 0.22), transparent 55%), linear-gradient(135deg, #063729 0%, #031a13 100%)', preview: 'background:linear-gradient(135deg, #065f46, #031a13);' },
+            { id: 'aurora', name: 'Kuzey Işıkları', css: 'linear-gradient(125deg, #042f2e 0%, #0f172a 50%, #2e1065 100%)', preview: 'background:linear-gradient(125deg, #0d9488, #1e1b4b, #6b21a8);' },
+            { id: 'parchment', name: 'Antik Parşömen', css: 'radial-gradient(circle at 50% 50%, rgba(217, 179, 130, 0.18), transparent 70%), linear-gradient(135deg, #3b2f23 0%, #1f1812 100%)', preview: 'background:linear-gradient(135deg, #785c3a, #1f1812);' },
+            { id: 'volcano', name: 'Volkanik Kor', css: 'radial-gradient(circle at 50% 90%, rgba(234, 88, 12, 0.28), transparent 55%), linear-gradient(180deg, #1c1917 0%, #29120a 100%)', preview: 'background:linear-gradient(180deg, #1c1917, #9a3412);' },
+            { id: 'carbon', name: 'Karbon Fiber', css: 'repeating-linear-gradient(45deg, rgba(255,255,255,0.03) 0px, rgba(255,255,255,0.03) 2px, transparent 2px, transparent 8px), linear-gradient(135deg, #18181b 0%, #09090b 100%)', preview: 'background:linear-gradient(135deg, #27272a, #09090b);' },
+            { id: 'velvet', name: 'Kraliyet Kadifesi', css: 'radial-gradient(circle at 50% 30%, rgba(225, 29, 72, 0.24), transparent 60%), linear-gradient(135deg, #3b0a18 0%, #17040a 100%)', preview: 'background:linear-gradient(135deg, #881337, #17040a);' },
+            { id: 'ocean', name: 'Derin Okyanus', css: 'radial-gradient(circle at 50% 0%, rgba(56, 189, 248, 0.24), transparent 60%), linear-gradient(180deg, #082f49 0%, #041524 100%)', preview: 'background:linear-gradient(180deg, #0284c7, #041524);' },
+            { id: 'default', name: 'Minimalist Koyu Gri', css: '#312e2b', preview: 'background:#312e2b;' },
+            { id: 'sunset', name: 'Altın Şafak', css: 'linear-gradient(160deg, #1e1b4b 0%, #4c1d95 45%, #9a3412 100%)', preview: 'background:linear-gradient(160deg, #312e81, #7c2d12);' },
+            { id: 'nebula', name: 'Yıldızlı Nebula', css: 'radial-gradient(circle at 20% 30%, rgba(236, 72, 153, 0.25), transparent 50%), radial-gradient(circle at 80% 70%, rgba(59, 130, 246, 0.25), transparent 50%), #09090b', preview: 'background:linear-gradient(135deg, #831843, #1e3a8a);' }
+        ];
+
+        const PIECE_PATHS = {
+            p: `<path d="M22.5 9c-2.21 0-4 1.79-4 4 0 .89.29 1.71.78 2.38C17.33 16.5 16 18.59 16 21c0 2.03.94 3.84 2.41 5.03-3 1.06-7.41 5.55-7.41 13.47h23c0-7.92-4.41-12.41-7.41-13.47 1.47-1.19 2.41-3 2.41-5.03 0-2.41-1.33-4.5-3.28-5.62.49-.67.78-1.49.78-2.38 0-2.21-1.79-4-4-4z" fill="FILL" stroke="STROKE" stroke-width="2" stroke-linecap="round"/>`,
+            r: `<g fill="FILL" stroke="STROKE" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 39h27v-3H9v3zM12.5 32l1.5-2.5h17l1.5 2.5h-20zM12 36v-4h21v4H12z"/><path d="M14 29.5v-13h17v13H14z"/><path d="M14 16.5L11 14h23l-3 2.5H14zM11 14V9h4v2h5V9h5v2h5V9h4v5H11z"/><path d="M12 35.5h21M13 31.5h19M14 29.5h17M14 16.5h17M11 14h23" fill="none" stroke="DETAIL" stroke-width="1.2"/></g>`,
+            n: `<g fill="none" stroke="STROKE" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M 22,10 C 32.5,11 38.5,18 38,39 L 15,39 C 15,30 25,32.5 23,18" fill="FILL"/><path d="M 24,18 C 24.38,20.91 18.45,25.37 16,27 C 13,29 13.18,31.34 11,31 C 9.958,30.06 12.41,27.96 11,28 C 10,28 11.19,29.23 10,30 C 9,30 5.997,31 6,26 C 6,24 12,14 12,14 C 12,14 13.89,12.1 14,10.5 C 13.27,9.506 13.5,8.5 13.5,7.5 C 14.5,6.5 16.5,10 16.5,10 L 18.5,10 C 18.5,10 19.28,8.008 21,7 C 22,7 22,10 22,10" fill="FILL"/><circle cx="14.5" cy="15.5" r="1.3" fill="DETAIL" stroke="DETAIL"/></g>`,
+            b: `<g fill="none" stroke="STROKE" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><g fill="FILL"><path d="M9 36c3.39-.97 10.11.43 13.5-2 3.39 2.43 10.11 1.03 13.5 2 0 0 1.65.54 3 2-.68.97-1.65.99-3 .5-3.39-.97-10.11.46-13.5-1-3.39 1.46-10.11.03-13.5 1-1.35.49-2.32.47-3-.5 1.35-1.46 3-2 3-2z"/><path d="M15 32c2.5 2.5 12.5 2.5 15 0 .5-1.5 0-2 0-2 0-2.5-2.5-4-2.5-4 5.5-1.5 6-11.5-5-15.5-11 4-10.5 14-5 15.5 0 0-2.5 1.5-2.5 4 0 0-.5.5 0 2z"/><circle cx="22.5" cy="8" r="2.5"/></g><path d="M17.5 26h10M15 30h15m-7.5-14.5v5M20 18h5" stroke="DETAIL" stroke-width="1.5" stroke-linejoin="miter"/></g>`,
+            q: `<g fill="FILL" stroke="STROKE" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="12" r="2.2"/><circle cx="14" cy="9" r="2.2"/><circle cx="22.5" cy="8" r="2.2"/><circle cx="31" cy="9" r="2.2"/><circle cx="39" cy="12" r="2.2"/><path d="M9 26c8.5-1.5 21-1.5 27 0l2-12-7 11V11l-5.5 13.5-3-15-3 15-5.5-14V25L7 14l2 12z"/><path d="M9 26c0 2 1.5 2 2.5 4 1 1.5 1 1 .5 3.5-1.5 1-1.5 2.5-1.5 2.5-1.5 1.5.5 2.5.5 2.5 6.5 1 16.5 1 23 0 0 0 1.5-1 0-2.5 0 0 .5-1.5-1-2.5-.5-2.5-.5-2 .5-3.5 1-2 2.5-2 2.5-4-8.5-1.5-18.5-1.5-27 0z"/><path d="M11.5 30c3.5-1 18.5-1 22 0M12 33.5c6-1 15-1 21 0" fill="none" stroke="DETAIL" stroke-width="1.3"/></g>`,
+            k: `<g fill="none" stroke="STROKE" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22.5 11.63V6M20 8h5" stroke="STROKE" stroke-linejoin="miter"/><path d="M22.5 25s4.5-7.5 3-10.5c0 0-1-2.5-3-2.5s-3 2.5-3 2.5c-1.5 3 3 10.5 3 10.5" fill="FILL"/><path d="M11.5 37c5.5 3.5 15.5 3.5 21 0v-7s9-4.5 6-10.5c-4-6.5-13.5-3.5-16 4V27v-3.5c-3.5-7.5-13-10.5-16-4-3 6 5 10 5 10V37z" fill="FILL"/><path d="M11.5 30c5.5-3 15.5-3 21 0m-21 3.5c5.5-3 15.5-3 21 0m-21 3.5c5.5-3 15.5-3 21 0" stroke="DETAIL" stroke-width="1.3"/></g>`
+        };
+
+        const MINIMAL_PATHS = {
+            p: `<circle cx="22.5" cy="15" r="5.5" fill="FILL" stroke="STROKE" stroke-width="2.2"/><path d="M13 37h19l-3-14H16z" fill="FILL" stroke="STROKE" stroke-width="2.2" stroke-linejoin="round"/>`,
+            r: `<rect x="13" y="11" width="19" height="7" rx="1.5" fill="FILL" stroke="STROKE" stroke-width="2.2"/><path d="M15 18h15l2 19H13z" fill="FILL" stroke="STROKE" stroke-width="2.2" stroke-linejoin="round"/>`,
+            n: `<path d="M14 37h17l-2-16-6-10-8 7 4 4-5 15z" fill="FILL" stroke="STROKE" stroke-width="2.2" stroke-linejoin="round"/>`,
+            b: `<path d="M22.5 8l-7 13 3 16h8l3-16-7-13z" fill="FILL" stroke="STROKE" stroke-width="2.2" stroke-linejoin="round"/><circle cx="22.5" cy="21" r="2.2" fill="DETAIL"/>`,
+            q: `<polygon points="11,12 16,22 22.5,10 29,22 34,12 31,37 14,37" fill="FILL" stroke="STROKE" stroke-width="2.2" stroke-linejoin="round"/>`,
+            k: `<rect x="20.5" y="6" width="4" height="9" fill="STROKE"/><rect x="18" y="8.5" width="9" height="3.5" fill="STROKE"/><path d="M13 16h19l-2 21H15z" fill="FILL" stroke="STROKE" stroke-width="2.2" stroke-linejoin="round"/>`
+        };
+
+        // =========================================================
+        // 2. UYGULAMA & OYUN DURUMU
+        // =========================================================
+        let currentUser = null;
+        let selectedRegAvatar = '♟️';
+        let selectedBotElo = 1000;
+        let preferredSide = 'w';
+        let selectedTimeSec = 600;
+
+        let chess = new Chess();
+        let selectedSq = null;
+        let legalTargets = [];
+        let lastMove = null;
+        let gameOver = false;
+        let gameMode = 'bot'; // 'bot', 'local', 'online'
+        let playerColor = 'w';
+        let boardFlipped = false;
+        let soundEnabled = true;
+
+        let pieceStyle = 'neo';
+        let customPieceLabels = { k: 'ŞAH', q: 'VEZİR', r: 'KALE', b: 'FİL', n: 'AT', p: 'PİYON' };
+        let activeBoardTheme = 'walnut';
+        let activeBgId = 'library';
+        let activeBgValue = '';
+        let activeBgUrl = '';
+
+        let whiteTime = 600, blackTime = 600, clockInterval = null;
+        let opponentInfo = { name: 'Bot', elo: 1000, avatar: '🤖', flag: '🤖' };
+
+        // Analiz & Hamle Kaydı
+        let analyzedMoves = [];
+        let isReviewMode = false;
+        let reviewIndex = -1;
+
+        // Online Bağlantı (PeerJS + BroadcastChannel Hibrit)
+        let peerInstance = null;
+        let peerConn = null;
+        let bcChannel = null;
+        let currentRoomCode = null;
+        let isRoomHost = false;
+
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+        // =========================================================
+        // 3. YARDIMCI FONKSİYONLAR & LOCALSTORAGE HESAP YÖNETİMİ
+        // =========================================================
+        function escapeHtml(str) {
+            return String(str).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+        }
+
+        function showToast(msg) {
+            const box = document.getElementById('toast-box');
+            document.getElementById('toast-text').textContent = msg;
+            box.classList.remove('hidden');
+            clearTimeout(window._toastTimer);
+            window._toastTimer = setTimeout(() => box.classList.add('hidden'), 3200);
+        }
+
+        function getUsersDB() {
+            try { return JSON.parse(localStorage.getItem('satranc_tr_users') || '{}'); }
+            catch (e) { return {}; }
+        }
+
+        function saveUsersDB(db) {
+            localStorage.setItem('satranc_tr_users', JSON.stringify(db));
+        }
+
+        function persistCurrentUser() {
+            if (!currentUser) return;
+            const db = getUsersDB();
+            db[currentUser.userKey] = currentUser;
+            saveUsersDB(db);
+            localStorage.setItem('satranc_tr_session', currentUser.userKey);
+        }
+
+        function getRankTitle(elo) {
+            if (elo < 300) return 'Çaylak';
+            if (elo < 600) return 'Acemi';
+            if (elo < 1000) return 'Amatör';
+            if (elo < 1400) return 'Kulüp Oyuncusu';
+            if (elo < 1800) return 'Usta Adayı';
+            if (elo < 2200) return 'Ulusal Usta';
+            return 'Büyükusta';
+        }
+
+        function renderAvatarContent(el, avatarStr) {
+            if (!el) return;
+            if (avatarStr && (avatarStr.startsWith('http') || avatarStr.startsWith('data:'))) {
+                el.innerHTML = `<img src="${escapeHtml(avatarStr)}" class="w-full h-full object-cover" onerror="this.parentElement.textContent='♟️'">`;
+            } else {
+                el.textContent = avatarStr || '♟️';
+            }
+        }
+
+        // =========================================================
+        // 4. GİRİŞ & KAYIT İŞLEMLERİ
+        // =========================================================
+        function initAuthUI() {
+            const grid = document.getElementById('reg-avatar-grid');
+            grid.innerHTML = AVATARS.map(av => `
+                <button type="button" onclick="selectRegAvatar('${av}')" class="reg-av-btn py-2 rounded-xl bg-[#312e2b] border-2 ${av === selectedRegAvatar ? 'border-[#81b64c]' : 'border-[#45423e]'} text-xl hover:scale-105 transition">${av}</button>
+            `).join('');
+
+            const savedKey = localStorage.getItem('satranc_tr_session');
+            if (savedKey) {
+                const db = getUsersDB();
+                if (db[savedKey]) {
+                    currentUser = db[savedKey];
+                    enterDashboard();
+                }
+            }
+        }
+
+        window.selectRegAvatar = function(av) {
+            selectedRegAvatar = av;
+            initAuthUI();
+        };
+
+        window.switchAuthTab = function(tab) {
+            const isLogin = tab === 'login';
+            document.getElementById('form-login').classList.toggle('hidden', !isLogin);
+            document.getElementById('form-register').classList.toggle('hidden', isLogin);
+            document.getElementById('auth-tab-login').className = `py-2 rounded-lg text-xs font-extrabold transition ${isLogin ? 'bg-[#81b64c] text-white' : 'text-gray-400 hover:text-white'}`;
+            document.getElementById('auth-tab-register').className = `py-2 rounded-lg text-xs font-extrabold transition ${!isLogin ? 'bg-[#81b64c] text-white' : 'text-gray-400 hover:text-white'}`;
+        };
+
+        window.handleRegister = function(e) {
+            e.preventDefault();
+            const rawName = document.getElementById('reg-username').value.trim();
+            const password = document.getElementById('reg-password').value;
+            if (!rawName || !password) return;
+
+            const userKey = rawName.toLowerCase();
+            const db = getUsersDB();
+            if (db[userKey]) {
+                showToast('Bu kullanıcı adı zaten alınmış!');
+                return;
+            }
+
+            currentUser = {
+                userKey,
+                displayName: rawName,
+                password,
+                avatar: selectedRegAvatar,
+                flag: '🇹🇷',
+                bio: '0 ELO ile zirveye yolculuk!',
+                elo: 0,
+                wins: 0,
+                losses: 0,
+                draws: 0,
+                recentMatches: [],
+                prefs: {
+                    pieceStyle: 'neo',
+                    customLabels: { k: 'ŞAH', q: 'VEZİR', r: 'KALE', b: 'FİL', n: 'AT', p: 'PİYON' },
+                    boardTheme: 'walnut',
+                    bgId: 'library',
+                    bgValue: '',
+                    bgUrl: ''
+                }
+            };
+
+            persistCurrentUser();
+            showToast(`Hoş geldin ${rawName}! Başlangıç ELO: 0`);
+            enterDashboard();
+        };
+
+        window.handleLogin = function(e) {
+            e.preventDefault();
+            const rawName = document.getElementById('login-username').value.trim();
+            const password = document.getElementById('login-password').value;
+            const userKey = rawName.toLowerCase();
+            const db = getUsersDB();
+
+            if (!db[userKey] || db[userKey].password !== password) {
+                showToast('Kullanıcı adı veya şifre hatalı!');
+                return;
+            }
+
+            currentUser = db[userKey];
+            persistCurrentUser();
+            showToast(`Tekrar hoş geldin, ${currentUser.displayName}!`);
+            enterDashboard();
+        };
+
+        window.handleLogout = function() {
+            localStorage.removeItem('satranc_tr_session');
+            currentUser = null;
+            stopClock();
+            document.getElementById('view-dashboard').classList.add('hidden');
+            document.getElementById('view-game').classList.add('hidden');
+            document.getElementById('view-auth').classList.remove('hidden');
+        };
+
+        // =========================================================
+        // 5. ANA MENÜ (DASHBOARD) VE GÖRÜNÜM STÜDYOSU
+        // =========================================================
+        function enterDashboard() {
+            document.getElementById('view-auth').classList.add('hidden');
+            document.getElementById('view-game').classList.add('hidden');
+            document.getElementById('view-dashboard').classList.remove('hidden');
+
+            const prefs = currentUser.prefs || {};
+            pieceStyle = prefs.pieceStyle || 'neo';
+            customPieceLabels = prefs.customLabels || { k: 'ŞAH', q: 'VEZİR', r: 'KALE', b: 'FİL', n: 'AT', p: 'PİYON' };
+            setBoardTheme(prefs.boardTheme || 'walnut');
+            if (prefs.bgUrl) setBgPreset('', prefs.bgUrl);
+            else if (prefs.bgId) setBgById(prefs.bgId);
+            else setBgById('library');
+
+            document.getElementById('prof-name-input').value = currentUser.displayName;
+            document.getElementById('prof-avatar-input').value = currentUser.avatar;
+            document.getElementById('prof-flag-input').value = currentUser.flag || '🇹🇷';
+            document.getElementById('prof-bio-input').value = currentUser.bio || '';
+
+            for (const k of ['k', 'q', 'r', 'b', 'n', 'p']) {
+                document.getElementById(`dlabel-${k}`).value = customPieceLabels[k];
+            }
+
+            buildCustomizationStudio();
+            refreshDashboardUI();
+            switchDashboardSection('home');
+        }
+
+        window.switchDashboardSection = function(sec) {
+            for (const s of ['home', 'friends', 'customize', 'profile']) {
+                document.getElementById(`dash-sec-${s}`).classList.toggle('hidden', s !== sec);
+                const btn = document.getElementById(`dnav-${s}`);
+                if (btn) {
+                    btn.className = s === sec
+                        ? 'flex items-center gap-2.5 px-3.5 py-3 rounded-xl text-xs font-extrabold bg-[#81b64c] text-white transition'
+                        : 'flex items-center gap-2.5 px-3.5 py-3 rounded-xl text-xs font-extrabold text-gray-300 hover:bg-[#312e2b] transition';
+                }
+            }
+            if (sec === 'customize') renderStudioMiniPreview();
+        };
+
+        function refreshDashboardUI() {
+            if (!currentUser) return;
+            const eloVal = currentUser.elo ?? 0;
+            document.getElementById('dash-username').textContent = currentUser.displayName;
+            document.getElementById('dash-flag').textContent = currentUser.flag || '🇹🇷';
+            document.getElementById('dash-elo').textContent = eloVal;
+            document.getElementById('dash-rank-badge').textContent = getRankTitle(eloVal);
+            document.getElementById('dash-stats').textContent = `${currentUser.wins || 0}G / ${currentUser.losses || 0}M / ${currentUser.draws || 0}B`;
+            renderAvatarContent(document.getElementById('dash-avatar'), currentUser.avatar);
+
+            const bMeta = BOARD_THEMES.find(x => x.id === activeBoardTheme) || BOARD_THEMES[0];
+            const pMeta = PIECE_SETS.find(x => x.id === pieceStyle) || PIECE_SETS[0];
+            document.getElementById('dash-active-board-name').textContent = bMeta.name;
+            document.getElementById('dash-active-piece-name').textContent = pMeta.name;
+
+            const previewEl = document.getElementById('dash-piece-preview');
+            previewEl.innerHTML = ['k', 'q', 'r', 'b', 'n', 'p'].map((t, idx) => `
+                <div class="aspect-square rounded-lg flex items-center justify-center p-1" style="background:${idx % 2 === 0 ? bMeta.lightSwatch : bMeta.darkSwatch}">
+                    ${renderPieceHTML({ color: 'w', type: t })}
+                </div>
+            `).join('');
+
+            const matchesEl = document.getElementById('dash-recent-matches');
+            const list = currentUser.recentMatches || [];
+            if (list.length === 0) {
+                matchesEl.innerHTML = '<div class="text-gray-500 italic text-center py-6">Henüz tamamlanmış maç yok.</div>';
+            } else {
+                matchesEl.innerHTML = list.slice(0, 12).map(m => {
+                    const badgeCls = m.result === 'win' ? 'text-[#81b64c] bg-[#81b64c]/15' : m.result === 'loss' ? 'text-rose-400 bg-rose-950/50' : 'text-amber-300 bg-amber-950/50';
+                    const deltaStr = m.delta >= 0 ? `+${m.delta}` : `${m.delta}`;
+                    return `<div class="flex items-center justify-between bg-[#312e2b] px-3 py-2 rounded-lg border border-[#3d3935]">
+                        <span class="font-bold text-white truncate max-w-[160px]">vs ${escapeHtml(m.opponent)}</span>
+                        <span class="text-[11px] font-black px-2 py-0.5 rounded ${badgeCls}">${deltaStr} ELO</span>
+                    </div>`;
+                }).join('');
+            }
+        }
+
+        window.saveProfileEdits = function() {
+            const newName = document.getElementById('prof-name-input').value.trim();
+            if (newName) currentUser.displayName = newName;
+            currentUser.flag = document.getElementById('prof-flag-input').value;
+            currentUser.avatar = document.getElementById('prof-avatar-input').value.trim() || '♟️';
+            currentUser.bio = document.getElementById('prof-bio-input').value.trim();
+            persistCurrentUser();
+            refreshDashboardUI();
+            showToast('Profil bilgilerin güncellendi!');
+        };
+
+        window.saveUserPreferences = function() {
+            currentUser.prefs = {
+                pieceStyle,
+                customLabels: { ...customPieceLabels },
+                boardTheme: activeBoardTheme,
+                bgId: activeBgId,
+                bgValue: activeBgValue,
+                bgUrl: activeBgUrl
+            };
+            persistCurrentUser();
+            refreshDashboardUI();
+            showToast('Tüm tahta, taş ve arka plan ayarların kaydedildi!');
+        };
+
+        function buildCustomizationStudio() {
+            const boardsGrid = document.getElementById('studio-boards-grid');
+            if (boardsGrid) {
+                boardsGrid.innerHTML = BOARD_THEMES.map(b => {
+                    const active = b.id === activeBoardTheme;
+                    return `<button onclick="setBoardTheme('${b.id}')" class="p-2.5 rounded-xl bg-[#312e2b] border-2 ${active ? 'border-[#81b64c] ring-2 ring-[#81b64c]/30' : 'border-[#45423e] hover:border-gray-400'} text-left transition space-y-1.5">
+                        <div class="grid grid-cols-4 h-10 rounded-lg overflow-hidden shadow-inner border border-black/40">
+                            <span style="background:${b.lightSwatch}"></span><span style="background:${b.darkSwatch}"></span>
+                            <span style="background:${b.lightSwatch}"></span><span style="background:${b.darkSwatch}"></span>
+                            <span style="background:${b.darkSwatch}"></span><span style="background:${b.lightSwatch}"></span>
+                            <span style="background:${b.darkSwatch}"></span><span style="background:${b.lightSwatch}"></span>
+                        </div>
+                        <div class="flex items-center justify-between gap-1">
+                            <span class="text-[11px] font-extrabold text-white truncate">${b.name}</span>
+                            <span class="text-[9px] px-1.5 py-0.5 rounded bg-[#262421] text-gray-300 shrink-0">${b.tag}</span>
+                        </div>
+                    </button>`;
+                }).join('');
+            }
+
+            const piecesGrid = document.getElementById('studio-pieces-grid');
+            if (piecesGrid) {
+                piecesGrid.innerHTML = PIECE_SETS.map(p => {
+                    const active = p.id === pieceStyle;
+                    return `<button onclick="setPieceStyle('${p.id}')" class="p-2.5 rounded-xl bg-[#312e2b] border-2 ${active ? 'border-[#81b64c] ring-2 ring-[#81b64c]/30' : 'border-[#45423e] hover:border-gray-400'} text-left transition space-y-1.5">
+                        <div class="flex items-center justify-around h-11 bg-[#262421] rounded-lg px-1">
+                            <div class="w-8 h-8 flex items-center justify-center">${renderPieceHTML({ color: 'w', type: 'n' }, p.id)}</div>
+                            <div class="w-8 h-8 flex items-center justify-center">${renderPieceHTML({ color: 'b', type: 'q' }, p.id)}</div>
+                        </div>
+                        <div>
+                            <div class="text-[11px] font-extrabold text-white truncate">${p.name}</div>
+                            <div class="text-[10px] text-gray-400 truncate">${p.desc}</div>
+                        </div>
+                    </button>`;
+                }).join('');
+            }
+
+            const bgGrid = document.getElementById('studio-backgrounds-grid');
+            if (bgGrid) {
+                bgGrid.innerHTML = BG_THEMES.map(bg => {
+                    const active = bg.id === activeBgId && !activeBgUrl;
+                    return `<button onclick="setBgById('${bg.id}')" class="p-2 rounded-xl bg-[#312e2b] border-2 ${active ? 'border-[#81b64c] ring-2 ring-[#81b64c]/30' : 'border-[#45423e] hover:border-gray-400'} text-left transition space-y-1.5">
+                        <div class="h-11 rounded-lg border border-white/10 shadow-inner" style="${bg.preview}"></div>
+                        <div class="text-[11px] font-bold text-white truncate">${bg.name}</div>
+                    </button>`;
+                }).join('');
+            }
+
+            const bSel = document.getElementById('ingame-board-select');
+            if (bSel) bSel.innerHTML = BOARD_THEMES.map(b => `<option value="${b.id}" ${b.id === activeBoardTheme ? 'selected' : ''}>Tahta: ${b.name}</option>`).join('');
+            const pSel = document.getElementById('ingame-piece-select');
+            if (pSel) pSel.innerHTML = PIECE_SETS.map(p => `<option value="${p.id}" ${p.id === pieceStyle ? 'selected' : ''}>Taş: ${p.name}</option>`).join('');
+
+            renderStudioMiniPreview();
+        }
+
+        function renderStudioMiniPreview() {
+            const miniBoard = document.getElementById('studio-preview-board');
+            const miniFrame = document.getElementById('studio-preview-frame');
+            if (!miniBoard || !miniFrame) return;
+
+            const bMeta = BOARD_THEMES.find(x => x.id === activeBoardTheme) || BOARD_THEMES[0];
+            miniFrame.className = `board-frame ${bMeta.frame || ''} w-full`;
+            miniBoard.className = `chess-board theme-${bMeta.id} w-full`;
+
+            const samplePos = [
+                ['br', 'bn', 'bb', 'bq', 'bk', 'bb', 'bn', 'br'],
+                ['bp', 'bp', 'bp', 'bp', 'bp', 'bp', 'bp', 'bp'],
+                [null, null, null, null, null, null, null, null],
+                [null, null, null, null, 'wp', null, null, null],
+                [null, null, null, null, null, null, null, null],
+                [null, null, null, null, null, 'wn', null, null],
+                ['wp', 'wp', 'wp', 'wp', null, 'wp', 'wp', 'wp'],
+                ['wr', 'wn', 'wb', 'wq', 'wk', 'wb', null, 'wr']
+            ];
+
+            let html = '';
+            for (let r = 0; r < 8; r++) {
+                for (let c = 0; c < 8; c++) {
+                    const sqCls = (r + c) % 2 === 0 ? 'sq-light' : 'sq-dark';
+                    const code = samplePos[r][c];
+                    const pieceHtml = code ? renderPieceHTML({ color: code[0], type: code[1] }) : '';
+                    html += `<div class="square ${sqCls}">${pieceHtml}</div>`;
+                }
+            }
+            miniBoard.innerHTML = html;
+        }
+
+        window.setPieceStyle = function(style) {
+            pieceStyle = style;
+            buildCustomizationStudio();
+            renderBoard();
+            refreshDashboardUI();
+        };
+
+        window.updatePieceLabel = function(type, val) {
+            customPieceLabels[type] = val.trim() || type.toUpperCase();
+            if (pieceStyle !== 'custom') setPieceStyle('custom');
+            else { renderStudioMiniPreview(); renderBoard(); refreshDashboardUI(); }
+        };
+
+        window.applyPresetLabels = function(preset) {
+            if (preset === 'emoji') customPieceLabels = { k: '👑', q: '👸', r: '🏰', b: '🧙', n: '🦄', p: '🛡️' };
+            else if (preset === 'fun') customPieceLabels = { k: 'KRAL', q: 'KRALİÇE', r: 'KULE', b: 'NİNJA', n: 'ROKET', p: 'ASKER' };
+            else customPieceLabels = { k: 'Ş', q: 'V', r: 'K', b: 'F', n: 'A', p: 'P' };
+            for (const k of ['k', 'q', 'r', 'b', 'n', 'p']) document.getElementById(`dlabel-${k}`).value = customPieceLabels[k];
+            setPieceStyle('custom');
+        };
+
+        window.setBoardTheme = function(theme) {
+            activeBoardTheme = theme;
+            const bMeta = BOARD_THEMES.find(x => x.id === theme) || BOARD_THEMES[0];
+            const b = document.getElementById('chess-board');
+            const frame = document.getElementById('main-board-frame');
+            if (b) b.className = `chess-board theme-${theme} w-full`;
+            if (frame) frame.className = `board-frame ${bMeta.frame || ''} w-full`;
+            buildCustomizationStudio();
+            refreshDashboardUI();
+        };
+
+        window.setBgById = function(id) {
+            const bgObj = BG_THEMES.find(x => x.id === id) || BG_THEMES[0];
+            activeBgId = bgObj.id;
+            activeBgUrl = '';
+            activeBgValue = bgObj.css;
+            const body = document.getElementById('app-body');
+            if (bgObj.css.startsWith('#')) {
+                body.style.backgroundImage = 'none';
+                body.style.backgroundColor = bgObj.css;
+            } else {
+                body.style.backgroundImage = bgObj.css;
+            }
+            buildCustomizationStudio();
+        };
+
+        window.setBgPreset = function(bgValue, imgUrl) {
+            activeBgId = 'custom';
+            activeBgValue = bgValue;
+            activeBgUrl = imgUrl;
+            const body = document.getElementById('app-body');
+            if (imgUrl) {
+                body.style.backgroundImage = `linear-gradient(rgba(18, 17, 15, 0.72), rgba(18, 17, 15, 0.72)), url('${imgUrl}')`;
+            } else {
+                body.style.backgroundImage = bgValue.startsWith('linear') || bgValue.startsWith('radial') ? bgValue : 'none';
+                if (!bgValue.startsWith('linear') && !bgValue.startsWith('radial')) body.style.backgroundColor = bgValue;
+            }
+            buildCustomizationStudio();
+        };
+
+        window.applyCustomBgUrl = function(inputId) {
+            const url = document.getElementById(inputId).value.trim();
+            if (!url) { showToast('Lütfen bir resim URL’si girin.'); return; }
+            setBgPreset('', url);
+            showToast('Özel arka plan görseli uygulandı!');
+        };
+
+        window.handleLocalBgUpload = function(event) {
+            const file = event.target.files?.[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                setBgPreset('', e.target.result);
+                showToast('Cihazındaki arka plan görseli uygulandı!');
+            };
+            reader.readAsDataURL(file);
+        };
+
+        // =========================================================
+        // 6. BOT SEÇİMİ & OYUN BAŞLATMA
+        // =========================================================
+        window.updateBotEloSelection = function(val) {
+            selectedBotElo = parseInt(val, 10);
+            document.getElementById('bot-elo-slider').value = selectedBotElo;
+            document.getElementById('bot-elo-badge').textContent = `${selectedBotElo} ELO`;
+            let title = 'Çaylak Bot';
+            if (selectedBotElo >= 2000) title = 'Büyükusta (GM) Bot';
+            else if (selectedBotElo >= 1400) title = 'Usta Seviyesi Bot';
+            else if (selectedBotElo >= 900) title = 'Kulüp Oyuncusu Bot';
+            else if (selectedBotElo >= 500) title = 'Amatör Bot';
+            else title = 'Acemi Bot';
+            document.getElementById('bot-persona-name').textContent = `${title} (${selectedBotElo} ELO)`;
+        };
+
+        window.selectPreferredSide = function(s) {
+            preferredSide = s;
+            for (const k of ['w', 'r', 'b']) {
+                document.getElementById(`side-btn-${k}`).className = `py-2 rounded-lg text-xs font-extrabold ${k === s ? 'bg-[#81b64c] text-white' : 'bg-[#262421] text-gray-300'}`;
+            }
+        };
+
+        window.selectTimeControl = function(sec) {
+            selectedTimeSec = sec;
+            for (const k of [180, 300, 600, 0]) {
+                document.getElementById(`time-btn-${k}`).className = `py-2 rounded-lg text-xs font-extrabold ${k === sec ? 'bg-[#81b64c] text-white' : 'bg-[#262421] text-gray-300'}`;
+            }
+        };
+
+        window.startBotGame = function() {
+            gameMode = 'bot';
+            playerColor = preferredSide === 'r' ? (Math.random() < 0.5 ? 'w' : 'b') : preferredSide;
+            opponentInfo = {
+                name: `SatrançBot (${selectedBotElo})`,
+                elo: selectedBotElo,
+                avatar: selectedBotElo >= 1800 ? '👑' : selectedBotElo >= 1000 ? '🤖' : '🐣',
+                flag: '🤖'
+            };
+            setupMatchScreen();
+            if (playerColor === 'b') setTimeout(makeBotMove, 450);
+        };
+
+        window.startLocalTwoPlayer = function() {
+            gameMode = 'local';
+            playerColor = 'w';
+            opponentInfo = { name: 'Arkadaş (2. Oyuncu)', elo: currentUser.elo, avatar: '👥', flag: '🇹🇷' };
+            setupMatchScreen();
+        };
+
+        function setupMatchScreen() {
+            chess = new Chess();
+            selectedSq = null;
+            legalTargets = [];
+            lastMove = null;
+            gameOver = false;
+            analyzedMoves = [];
+            isReviewMode = false;
+            reviewIndex = -1;
+            boardFlipped = (playerColor === 'b');
+
+            whiteTime = selectedTimeSec;
+            blackTime = selectedTimeSec;
+
+            document.getElementById('view-dashboard').classList.add('hidden');
+            document.getElementById('view-game').classList.remove('hidden');
+            document.getElementById('gameover-overlay').classList.add('hidden');
+            document.getElementById('promotion-overlay').classList.add('hidden');
+            document.getElementById('review-summary-panel').classList.add('hidden');
+            document.getElementById('online-chat-box').classList.toggle('hidden', gameMode !== 'online');
+
+            const modeText = gameMode === 'bot' ? `Bot Maçı (${selectedBotElo} ELO)` : gameMode === 'online' ? `Online Oda: ${currentRoomCode}` : '2 Kişilik Yerel Maç';
+            document.getElementById('game-mode-label').textContent = modeText;
+
+            updatePlayerBars();
+            renderBoard();
+            renderMoveList();
+            startClock();
+        }
+
+        window.rematchGame = function() {
+            if (gameMode === 'bot') startBotGame();
+            else if (gameMode === 'local') startLocalTwoPlayer();
+            else {
+                sendOnlinePayload({ type: 'rematch' });
+                setupMatchScreen();
+            }
+        };
+
+        window.returnToDashboard = function() {
+            stopClock();
+            enterDashboard();
+        };
+
+        // =========================================================
+        // 7. GERÇEK ZAMANLI ONLINE ARKADAŞ BAĞLANTISI (PEERJS + BC)
+        // =========================================================
+        window.createOnlineRoom = function() {
+            const code = 'SATRANC-' + Math.floor(1000 + Math.random() * 9000);
+            currentRoomCode = code;
+            isRoomHost = true;
+
+            document.getElementById('room-host-box').classList.remove('hidden');
+            document.getElementById('generated-room-code').value = code;
+            document.getElementById('room-host-status').innerHTML = `<span class="w-2.5 h-2.5 rounded-full bg-sky-400 animate-ping"></span><span>Oda hazır! Arkadaşının <strong>${code}</strong> kodunu girmesi bekleniyor...</span>`;
+
+            setupHybridChannel(code, true);
+        };
+
+        window.copyRoomCode = function() {
+            const inp = document.getElementById('generated-room-code');
+            inp.select();
+            document.execCommand('copy');
+            showToast('Oda kodu panoya kopyalandı!');
+        };
+
+        window.joinOnlineRoom = function() {
+            const raw = document.getElementById('join-room-input').value.trim().toUpperCase();
+            if (!raw) { showToast('Lütfen bir oda kodu gir!'); return; }
+            const code = raw.startsWith('SATRANC-') ? raw : 'SATRANC-' + raw;
+            currentRoomCode = code;
+            isRoomHost = false;
+
+            document.getElementById('room-join-status').textContent = `${code} odasına bağlanılıyor...`;
+            setupHybridChannel(code, false);
+        };
+
+        function setupHybridChannel(code, asHost) {
+            if (bcChannel) bcChannel.close();
+            if (peerInstance) { try { peerInstance.destroy(); } catch (e) {} }
+
+            // 1. Aynı Tarayıcı Sekmeleri Arası Anında Bağlantı (BroadcastChannel)
+            bcChannel = new BroadcastChannel('satranc_tr_' + code);
+            bcChannel.onmessage = (ev) => handleOnlinePayload(ev.data);
+
+            // 2. Farklı Cihazlar / Ağlar Arası WebRTC P2P (PeerJS)
+            try {
+                const peerId = asHost ? code.toLowerCase() : undefined;
+                peerInstance = new Peer(peerId);
+
+                peerInstance.on('open', () => {
+                    if (!asHost) {
+                        peerConn = peerInstance.connect(code.toLowerCase(), { reliable: true });
+                        bindPeerConn(peerConn);
+                        // Hem PeerJS hem BroadcastChannel üzerinden selam gönder
+                        setTimeout(() => {
+                            sendOnlinePayload({
+                                type: 'hello',
+                                profile: { name: currentUser.displayName, elo: currentUser.elo, avatar: currentUser.avatar, flag: currentUser.flag }
+                            });
+                        }, 400);
+                    }
+                });
+
+                peerInstance.on('connection', (conn) => {
+                    peerConn = conn;
+                    bindPeerConn(conn);
+                });
+            } catch (e) {}
+
+            if (!asHost) {
+                sendOnlinePayload({
+                    type: 'hello',
+                    profile: { name: currentUser.displayName, elo: currentUser.elo, avatar: currentUser.avatar, flag: currentUser.flag }
+                });
+            }
+        }
+
+        function bindPeerConn(conn) {
+            conn.on('data', (data) => handleOnlinePayload(data));
+            conn.on('open', () => {
+                if (!isRoomHost) {
+                    sendOnlinePayload({
+                        type: 'hello',
+                        profile: { name: currentUser.displayName, elo: currentUser.elo, avatar: currentUser.avatar, flag: currentUser.flag }
+                    });
+                }
+            });
+        }
+
+        function sendOnlinePayload(payload) {
+            if (bcChannel) { try { bcChannel.postMessage(payload); } catch (e) {} }
+            if (peerConn && peerConn.open) { try { peerConn.send(payload); } catch (e) {} }
+        }
+
+        function handleOnlinePayload(data) {
+            if (!data || !data.type) return;
+
+            if (data.type === 'hello' && isRoomHost) {
+                opponentInfo = data.profile;
+                gameMode = 'online';
+                playerColor = 'w';
+                sendOnlinePayload({
+                    type: 'start_match',
+                    hostProfile: { name: currentUser.displayName, elo: currentUser.elo, avatar: currentUser.avatar, flag: currentUser.flag },
+                    timeSec: selectedTimeSec
+                });
+                setupMatchScreen();
+                showToast(`${opponentInfo.name} odaya katıldı! Maç başladı.`);
+            } else if (data.type === 'start_match' && !isRoomHost) {
+                opponentInfo = data.hostProfile;
+                selectedTimeSec = data.timeSec ?? 600;
+                gameMode = 'online';
+                playerColor = 'b';
+                setupMatchScreen();
+                showToast(`${opponentInfo.name} ile eşleştin! Siyah taşlarla oynuyorsun.`);
+            } else if (data.type === 'move') {
+                executeMove(data.from, data.to, data.promotion || 'q', true);
+            } else if (data.type === 'chat') {
+                appendChatMessage(opponentInfo.name, data.text, false);
+            } else if (data.type === 'resign') {
+                finishGame(playerColor, `${opponentInfo.name} oyundan çekildi!`);
+            } else if (data.type === 'draw_offer') {
+                sendOnlinePayload({ type: 'draw_accept' });
+                finishGame('draw', 'Karşılıklı anlaşma ile berabere!');
+            } else if (data.type === 'draw_accept') {
+                finishGame('draw', 'Rakip beraberlik teklifini kabul etti!');
+            } else if (data.type === 'rematch') {
+                setupMatchScreen();
+                showToast('Rövanş maçı başladı!');
+            }
+        }
+
+        window.sendChatMessage = function(e) {
+            e.preventDefault();
+            const inp = document.getElementById('chat-input');
+            const text = inp.value.trim();
+            if (!text) return;
+            inp.value = '';
+            appendChatMessage(currentUser.displayName, text, true);
+            sendOnlinePayload({ type: 'chat', text });
+        };
+
+        function appendChatMessage(sender, text, isMe) {
+            const box = document.getElementById('chat-messages');
+            const div = document.createElement('div');
+            div.className = isMe ? 'text-right' : 'text-left';
+            div.innerHTML = `<span class="inline-block px-2.5 py-1 rounded-lg ${isMe ? 'bg-[#81b64c]/25 text-white' : 'bg-[#312e2b] text-gray-200'}"><strong>${escapeHtml(sender)}:</strong> ${escapeHtml(text)}</span>`;
+            box.appendChild(div);
+            box.scrollTop = box.scrollHeight;
+        }
+
+        // =========================================================
+        // 8. SATRANÇ TAHTASI ÇİZİMİ & HAMLE MEKANİĞİ
+        // =========================================================
+        function renderPieceHTML(piece, overrideStyle = null) {
+            if (!piece) return '';
+            const styleId = overrideStyle || pieceStyle;
+
+            if (styleId === 'custom') {
+                const label = customPieceLabels[piece.type] || piece.type.toUpperCase();
+                const cls = piece.color === 'w' ? 'custom-piece-w' : 'custom-piece-b';
+                const fontSize = label.length <= 2 ? 'text-base sm:text-xl' : label.length <= 5 ? 'text-[11px] sm:text-xs' : 'text-[9px] sm:text-[10px]';
+                return `<div class="custom-text-piece ${cls} ${fontSize}">${escapeHtml(label)}</div>`;
+            }
+
+            if (styleId === 'emoji') {
+                const map = {
+                    w: { k: '👑', q: '👸', r: '🏰', b: '🧙', n: '🦄', p: '🛡️' },
+                    b: { k: '👹', q: '🧛', r: '🗼', b: '🧟', n: '🐉', p: '⚔️' }
+                };
+                return `<div class="emoji-piece">${map[piece.color][piece.type]}</div>`;
+            }
+
+            const setCfg = PIECE_SETS.find(s => s.id === styleId) || PIECE_SETS[0];
+            const fill = piece.color === 'w' ? setCfg.wFill : setCfg.bFill;
+            const stroke = piece.color === 'w' ? setCfg.wStroke : setCfg.bStroke;
+            const detail = piece.color === 'w' ? setCfg.wDetail : setCfg.bDetail;
+
+            const pathTemplate = (styleId === 'minimal') ? MINIMAL_PATHS[piece.type] : PIECE_PATHS[piece.type];
+            const svgInner = pathTemplate
+                .replace(/FILL/g, fill)
+                .replace(/STROKE/g, stroke)
+                .replace(/DETAIL/g, detail);
+
+            return `<div class="piece-container ${setCfg.cls || ''}"><svg viewBox="0 0 45 45" class="w-full h-full">${svgInner}</svg></div>`;
+        }
+
+        function renderBoard() {
+            const boardEl = document.getElementById('chess-board');
+            if (!boardEl) return;
+
+            const displayChess = isReviewMode && reviewIndex >= 0 && analyzedMoves[reviewIndex]
+                ? new Chess(analyzedMoves[reviewIndex].fenAfter)
+                : chess;
+
+            const boardMatrix = displayChess.board();
+            const activeLastMove = isReviewMode && reviewIndex >= 0 && analyzedMoves[reviewIndex]
+                ? analyzedMoves[reviewIndex]
+                : lastMove;
+
+            const reviewedMoveObj = isReviewMode && reviewIndex >= 0 ? analyzedMoves[reviewIndex] : null;
+            const inCheck = displayChess.in_check();
+            const turnColor = displayChess.turn();
+
+            let html = '';
+            const files = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+
+            for (let i = 0; i < 64; i++) {
+                const r = boardFlipped ? 7 - Math.floor(i / 8) : Math.floor(i / 8);
+                const c = boardFlipped ? 7 - (i % 8) : (i % 8);
+                const sqName = files[c] + (8 - r);
+                const isLight = (r + c) % 2 === 0;
+                const piece = boardMatrix[r][c];
+
+                let classes = `square ${isLight ? 'sq-light' : 'sq-dark'}`;
+                if (!isReviewMode && selectedSq === sqName) classes += ' sq-selected';
+                if (activeLastMove && (activeLastMove.from === sqName || activeLastMove.to === sqName)) classes += ' sq-last-move';
+                if (inCheck && piece && piece.type === 'k' && piece.color === turnColor) classes += ' sq-check';
+
+                const isTarget = !isReviewMode && legalTargets.some(m => m.to === sqName);
+                const hintHtml = isTarget ? (piece ? '<div class="hint-capture"></div>' : '<div class="hint-dot"></div>') : '';
+
+                const coordRank = (c === (boardFlipped ? 7 : 0))
+                    ? `<span class="absolute top-0.5 left-1 text-[10px] font-extrabold opacity-75 pointer-events-none">${8 - r}</span>` : '';
+                const coordFile = (r === (boardFlipped ? 0 : 7))
+                    ? `<span class="absolute bottom-0.5 right-1 text-[10px] font-extrabold opacity-75 pointer-events-none">${files[c]}</span>` : '';
+
+                let badgeHtml = '';
+                if (reviewedMoveObj && reviewedMoveObj.to === sqName) {
+                    badgeHtml = `<div class="move-badge-sq" style="background:${reviewedMoveObj.badgeColor}">${reviewedMoveObj.symbol}</div>`;
+                }
+
+                html += `<div onclick="onSquareClick('${sqName}')" class="${classes}">
+                    ${coordRank}${coordFile}
+                    ${renderPieceHTML(piece)}
+                    ${hintHtml}
+                    ${badgeHtml}
+                </div>`;
+            }
+
+            boardEl.innerHTML = html;
+            updateCapturedMaterial(displayChess);
+        }
+
+        window.onSquareClick = function(sqName) {
+            if (gameOver || isReviewMode) return;
+            if (gameMode === 'bot' && chess.turn() !== playerColor) return;
+            if (gameMode === 'online' && chess.turn() !== playerColor) return;
+
+            const clickedPiece = chess.get(sqName);
+
+            if (selectedSq) {
+                const chosenMove = legalTargets.find(m => m.to === sqName);
+                if (chosenMove) {
+                    if (chosenMove.flags.includes('p')) {
+                        openPromotionModal(selectedSq, sqName);
+                        return;
+                    }
+                    executeMove(selectedSq, sqName, 'q', false);
+                    return;
+                }
+            }
+
+            if (clickedPiece && clickedPiece.color === chess.turn()) {
+                selectedSq = sqName;
+                legalTargets = chess.moves({ square: sqName, verbose: true });
+            } else {
+                selectedSq = null;
+                legalTargets = [];
+            }
+            renderBoard();
+        };
+
+        function openPromotionModal(from, to) {
+            const overlay = document.getElementById('promotion-overlay');
+            const choicesEl = document.getElementById('promotion-choices');
+            const color = chess.turn();
+            choicesEl.innerHTML = ['q', 'r', 'b', 'n'].map(p => `
+                <button onclick="confirmPromotion('${from}', '${to}', '${p}')" class="w-14 h-14 bg-[#312e2b] hover:bg-[#81b64c] rounded-xl flex items-center justify-center border border-[#45423e] transition">
+                    ${renderPieceHTML({ color, type: p })}
+                </button>
+            `).join('');
+            overlay.classList.remove('hidden');
+        }
+
+        window.confirmPromotion = function(from, to, promo) {
+            document.getElementById('promotion-overlay').classList.add('hidden');
+            executeMove(from, to, promo, false);
+        };
+
+        function executeMove(from, to, promotion = 'q', fromNetwork = false) {
+            const evalBefore = evaluatePosition(chess);
+            const moverColor = chess.turn();
+
+            const moveObj = chess.move({ from, to, promotion });
+            if (!moveObj) return;
+
+            selectedSq = null;
+            legalTargets = [];
+            lastMove = { from, to };
+
+            const evalAfter = evaluatePosition(chess);
+            const classification = classifyMoveQuality(moverColor, evalBefore, evalAfter, moveObj);
+
+            analyzedMoves.push({
+                moveNum: Math.ceil(chess.history().length / 2),
+                color: moverColor,
+                san: moveObj.san,
+                from,
+                to,
+                fenAfter: chess.fen(),
+                ...classification
+            });
+
+            if (moveObj.captured) playSound('capture');
+            else playSound('move');
+            if (chess.in_check()) playSound('check');
+
+            if (gameMode === 'online' && !fromNetwork) {
+                sendOnlinePayload({ type: 'move', from, to, promotion });
+            }
+
+            renderBoard();
+            renderMoveList();
+            updateClockHighlights();
+
+            if (checkGameEnd()) return;
+
+            if (gameMode === 'bot' && chess.turn() !== playerColor) {
+                setTimeout(makeBotMove, 380);
+            }
+        }
+
+        function checkGameEnd() {
+            if (!chess.game_over()) return false;
+
+            if (chess.in_checkmate()) {
+                const winner = chess.turn() === 'w' ? 'b' : 'w';
+                finishGame(winner, 'Şah Mat!');
+            } else if (chess.in_stalemate()) {
+                finishGame('draw', 'Pat (Berabere)');
+            } else if (chess.in_threefold_repetition()) {
+                finishGame('draw', 'Üç Konum Tekrarı');
+            } else if (chess.insufficient_material()) {
+                finishGame('draw', 'Yetersiz Materyal');
+            } else {
+                finishGame('draw', 'Berabere');
+            }
+            return true;
+        }
+
+        // =========================================================
+        // 9. DİNAMİK ELO PUANLAMA VE MAÇ BİTİŞİ
+        // =========================================================
+        function calculateDynamicEloDelta(currentElo, outcome) {
+            const isHighTier = currentElo >= 1000;
+            if (outcome === 'win') return isHighTier ? 10 : 20;
+            if (outcome === 'draw') return isHighTier ? -7 : -5;
+            return -20; // loss
+        }
+
+        function finishGame(winner, reasonText) {
+            if (gameOver) return;
+            gameOver = true;
+            stopClock();
+            playSound('gameover');
+
+            let outcome = 'draw';
+            if (winner === 'draw') outcome = 'draw';
+            else if (gameMode === 'local') outcome = winner === 'w' ? 'win' : 'loss';
+            else outcome = (winner === playerColor) ? 'win' : 'loss';
+
+            const oldElo = currentUser.elo ?? 0;
+            const delta = calculateDynamicEloDelta(oldElo, outcome);
+            const newElo = Math.max(0, oldElo + delta);
+
+            currentUser.elo = newElo;
+            if (outcome === 'win') currentUser.wins = (currentUser.wins || 0) + 1;
+            else if (outcome === 'loss') currentUser.losses = (currentUser.losses || 0) + 1;
+            else currentUser.draws = (currentUser.draws || 0) + 1;
+
+            currentUser.recentMatches = currentUser.recentMatches || [];
+            currentUser.recentMatches.unshift({
+                opponent: opponentInfo.name,
+                result: outcome,
+                delta,
+                date: new Date().toLocaleDateString('tr-TR')
+            });
+            persistCurrentUser();
+
+            document.getElementById('go-icon').textContent = outcome === 'win' ? '🏆' : outcome === 'loss' ? '😔' : '🤝';
+            document.getElementById('go-title').textContent = outcome === 'win' ? 'Tebrikler, Kazandın!' : outcome === 'loss' ? 'Mağlubiyet' : 'Berabere!';
+            document.getElementById('go-subtitle').textContent = reasonText;
+
+            const deltaEl = document.getElementById('go-elo-delta');
+            deltaEl.textContent = delta >= 0 ? `+${delta}` : `${delta}`;
+            deltaEl.className = `text-xl font-black ${delta > 0 ? 'text-[#81b64c]' : delta < 0 ? 'text-rose-400' : 'text-amber-300'}`;
+            document.getElementById('go-new-elo').textContent = newElo;
+
+            document.getElementById('gameover-overlay').classList.remove('hidden');
+        }
+
+        window.resignGame = function() {
+            if (gameOver) return;
+            if (gameMode === 'online') sendOnlinePayload({ type: 'resign' });
+            const winner = playerColor === 'w' ? 'b' : 'w';
+            finishGame(winner, 'Oyundan çekildin (Terk).');
+        };
+
+        window.offerDraw = function() {
+            if (gameOver) return;
+            if (gameMode === 'online') {
+                sendOnlinePayload({ type: 'draw_offer' });
+                showToast('Rakibe beraberlik teklifi gönderildi...');
+            } else {
+                finishGame('draw', 'Maç berabere sonlandırıldı.');
+            }
+        };
+
+        // =========================================================
+        // 10. YAPAY ZEKA BOT MOTORU (MİNİMAX + ALPHA-BETA)
+        // =========================================================
+        const PIECE_VALUES = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 20000 };
+
+        const PST_PAWN = [
+            0,  0,  0,  0,  0,  0,  0,  0,
+            50, 50, 50, 50, 50, 50, 50, 50,
+            10, 10, 20, 30, 30, 20, 10, 10,
+            5,  5, 10, 25, 25, 10,  5,  5,
+            0,  0,  0, 20, 20,  0,  0,  0,
+            5, -5,-10,  0,  0,-10, -5,  5,
+            5, 10, 10,-20,-20, 10, 10,  5,
+            0,  0,  0,  0,  0,  0,  0,  0
+        ];
+
+        const PST_KNIGHT = [
+            -50,-40,-30,-30,-30,-30,-40,-50,
+            -40,-20,  0,  0,  0,  0,-20,-40,
+            -30,  0, 10, 15, 15, 10,  0,-30,
+            -30,  5, 15, 20, 20, 15,  5,-30,
+            -30,  0, 15, 20, 20, 15,  0,-30,
+            -30,  5, 10, 15, 15, 10,  5,-30,
+            -40,-20,  0,  5,  5,  0,-20,-40,
+            -50,-40,-30,-30,-30,-30,-40,-50
+        ];
+
+        function evaluatePosition(chessInstance) {
+            if (chessInstance.in_checkmate()) {
+                return chessInstance.turn() === 'w' ? -99999 : 99999;
+            }
+            if (chessInstance.in_draw()) return 0;
+
+            const b = chessInstance.board();
+            let score = 0;
+            for (let r = 0; r < 8; r++) {
+                for (let c = 0; c < 8; c++) {
+                    const p = b[r][c];
+                    if (!p) continue;
+                    let val = PIECE_VALUES[p.type] || 0;
+                    const idx = p.color === 'w' ? (r * 8 + c) : ((7 - r) * 8 + c);
+                    if (p.type === 'p') val += PST_PAWN[idx];
+                    else if (p.type === 'n') val += PST_KNIGHT[idx];
+                    score += p.color === 'w' ? val : -val;
+                }
+            }
+            return score;
+        }
+
+        function minimax(chessInstance, depth, alpha, beta, isMaximizing) {
+            if (depth === 0 || chessInstance.game_over()) {
+                return evaluatePosition(chessInstance);
+            }
+            const moves = chessInstance.moves({ verbose: true });
+            moves.sort((a, b) => (b.captured ? 10 : 0) - (a.captured ? 10 : 0));
+
+            if (isMaximizing) {
+                let maxEval = -Infinity;
+                for (const m of moves) {
+                    chessInstance.move(m);
+                    const ev = minimax(chessInstance, depth - 1, alpha, beta, false);
+                    chessInstance.undo();
+                    maxEval = Math.max(maxEval, ev);
+                    alpha = Math.max(alpha, ev);
+                    if (beta <= alpha) break;
+                }
+                return maxEval;
+            } else {
+                let minEval = Infinity;
+                for (const m of moves) {
+                    chessInstance.move(m);
+                    const ev = minimax(chessInstance, depth - 1, alpha, beta, true);
+                    chessInstance.undo();
+                    minEval = Math.min(minEval, ev);
+                    beta = Math.min(beta, ev);
+                    if (beta <= alpha) break;
+                }
+                return minEval;
+            }
+        }
+
+        function makeBotMove() {
+            if (gameOver || chess.turn() === playerColor) return;
+            const pill = document.getElementById('bot-thinking-pill');
+            pill.classList.remove('hidden');
+
+            setTimeout(() => {
+                const moves = chess.moves({ verbose: true });
+                if (moves.length === 0) {
+                    pill.classList.add('hidden');
+                    return;
+                }
+
+                // ELO'ya göre hata payı ve arama derinliği
+                let depth = 1;
+                let mistakeChance = 0.65;
+                if (selectedBotElo >= 1900) { depth = 3; mistakeChance = 0.02; }
+                else if (selectedBotElo >= 1300) { depth = 2; mistakeChance = 0.12; }
+                else if (selectedBotElo >= 800) { depth = 2; mistakeChance = 0.28; }
+                else if (selectedBotElo >= 450) { depth = 1; mistakeChance = 0.45; }
+
+                let chosenMove = null;
+                if (Math.random() < mistakeChance) {
+                    chosenMove = moves[Math.floor(Math.random() * moves.length)];
+                } else {
+                    const isBotWhite = chess.turn() === 'w';
+                    let bestScore = isBotWhite ? -Infinity : Infinity;
+                    let bestMoves = [];
+
+                    for (const m of moves) {
+                        chess.move(m);
+                        const score = minimax(chess, depth - 1, -Infinity, Infinity, !isBotWhite);
+                        chess.undo();
+
+                        if (isBotWhite) {
+                            if (score > bestScore) { bestScore = score; bestMoves = [m]; }
+                            else if (score === bestScore) bestMoves.push(m);
+                        } else {
+                            if (score < bestScore) { bestScore = score; bestMoves = [m]; }
+                            else if (score === bestScore) bestMoves.push(m);
+                        }
+                    }
+                    chosenMove = bestMoves[Math.floor(Math.random() * bestMoves.length)] || moves[0];
+                }
+
+                pill.classList.add('hidden');
+                executeMove(chosenMove.from, chosenMove.to, chosenMove.promotion || 'q', false);
+            }, 80);
+        }
+
+        // =========================================================
+        // 11. HAMLE KALİTE SINIFLANDIRMA & MAÇ SONU ANALİZİ
+        // =========================================================
+        function classifyMoveQuality(moverColor, evalBefore, evalAfter, moveObj) {
+            const perspectiveBefore = moverColor === 'w' ? evalBefore : -evalBefore;
+            const perspectiveAfter = moverColor === 'w' ? evalAfter : -evalAfter;
+            const diff = perspectiveAfter - perspectiveBefore;
+
+            if (diff >= 180 || (moveObj.captured && diff >= 90)) {
+                return {
+                    quality: 'brilliant',
+                    label: 'Mükemmel',
+                    symbol: '!!',
+                    badgeColor: '#06b6d4',
+                    textColor: 'text-cyan-400',
+                    reason: `${moveObj.san} hamlesi rakip savunmayı dağıtarak büyük üstünlük kazandırdı!`
+                };
+            }
+            if (diff <= -260) {
+                return {
+                    quality: 'blunder',
+                    label: 'Berbat',
+                    symbol: '??',
+                    badgeColor: '#e11d48',
+                    textColor: 'text-rose-400',
+                    reason: `${moveObj.san} ciddi materyal veya konum kaybına yol açan büyük bir hata.`
+                };
+            }
+            if (diff <= -95) {
+                return {
+                    quality: 'inaccuracy',
+                    label: 'Kötü',
+                    symbol: '?!',
+                    badgeColor: '#d97706',
+                    textColor: 'text-amber-400',
+                    reason: `${moveObj.san} inisiyatifi rakibe bırakan zayıf bir tercih oldu.`
+                };
+            }
+            return {
+                quality: 'good',
+                label: 'İyi',
+                symbol: '!',
+                badgeColor: '#10b981',
+                textColor: 'text-emerald-400',
+                reason: `${moveObj.san} sağlam ve dengeli bir gelişim hamlesi.`
+            };
+        }
+
+        window.startPostGameReview = function() {
+            document.getElementById('gameover-overlay').classList.add('hidden');
+            document.getElementById('review-summary-panel').classList.remove('hidden');
+            isReviewMode = true;
+
+            const userMoves = analyzedMoves.filter(m => gameMode === 'local' ? true : m.color === playerColor);
+            let brilliant = 0, good = 0, inaccuracy = 0, blunder = 0;
+
+            for (const m of userMoves) {
+                if (m.quality === 'brilliant') brilliant++;
+                else if (m.quality === 'good') good++;
+                else if (m.quality === 'inaccuracy') inaccuracy++;
+                else if (m.quality === 'blunder') blunder++;
+            }
+
+            document.getElementById('cnt-brilliant').textContent = brilliant;
+            document.getElementById('cnt-good').textContent = good;
+            document.getElementById('cnt-inaccuracy').textContent = inaccuracy;
+            document.getElementById('cnt-blunder').textContent = blunder;
+
+            const total = Math.max(1, userMoves.length);
+            const acc = Math.round(((brilliant * 100 + good * 92 + inaccuracy * 45 + blunder * 10) / total));
+            document.getElementById('review-accuracy').textContent = `Doğruluk: %${Math.min(100, acc)}`;
+
+            stepReview(analyzedMoves.length - 1);
+        };
+
+        window.stepReview = function(idx) {
+            if (analyzedMoves.length === 0) return;
+            reviewIndex = Math.max(0, Math.min(analyzedMoves.length - 1, idx));
+            const m = analyzedMoves[reviewIndex];
+            document.getElementById('review-move-comment').innerHTML = `
+                <strong class="${m.textColor}">[${m.symbol} ${m.label}]</strong> ${escapeHtml(m.reason)}
+            `;
+            renderBoard();
+            renderMoveList();
+        };
+
+        function renderMoveList() {
+            const listEl = document.getElementById('move-list');
+            if (analyzedMoves.length === 0) {
+                listEl.innerHTML = '<div class="text-gray-500 italic text-center py-6">Oyun başladığında hamleler burada görünür.</div>';
+                return;
+            }
+
+            let html = '';
+            for (let i = 0; i < analyzedMoves.length; i += 2) {
+                const wMove = analyzedMoves[i];
+                const bMove = analyzedMoves[i + 1];
+                const moveNo = Math.floor(i / 2) + 1;
+
+                const wActive = isReviewMode && reviewIndex === i ? 'bg-sky-500/25 ring-1 ring-sky-400' : 'hover:bg-[#2b2926]';
+                const bActive = bMove && isReviewMode && reviewIndex === i + 1 ? 'bg-sky-500/25 ring-1 ring-sky-400' : 'hover:bg-[#2b2926]';
+
+                const wBadge = isReviewMode ? `<span class="font-black ${wMove.textColor} ml-1">${wMove.symbol}</span>` : '';
+                const bBadge = bMove && isReviewMode ? `<span class="font-black ${bMove.textColor} ml-1">${bMove.symbol}</span>` : '';
+
+                html += `<div class="grid grid-cols-12 items-center px-2 py-1 rounded-lg">
+                    <span class="col-span-2 text-gray-500 font-mono">${moveNo}.</span>
+                    <button onclick="if(isReviewMode) stepReview(${i})" class="col-span-5 text-left px-2 py-0.5 rounded font-bold text-white ${wActive}">${wMove.san}${wBadge}</button>
+                    ${bMove ? `<button onclick="if(isReviewMode) stepReview(${i + 1})" class="col-span-5 text-left px-2 py-0.5 rounded font-bold text-gray-200 ${bActive}">${bMove.san}${bBadge}</button>` : '<span class="col-span-5"></span>'}
+                </div>`;
+            }
+            listEl.innerHTML = html;
+            listEl.scrollTop = listEl.scrollHeight;
+        }
+
+        // =========================================================
+        // 12. OYUNCU ÇUBUKLARI, SÜRE SAYAÇLARI & SES EFEKTLERİ
+        // =========================================================
+        function updatePlayerBars() {
+            const topIsOpponent = !boardFlipped ? (playerColor === 'w') : (playerColor === 'b');
+            const topP = topIsOpponent ? opponentInfo : { name: currentUser.displayName, elo: currentUser.elo, avatar: currentUser.avatar, flag: currentUser.flag };
+            const botP = topIsOpponent ? { name: currentUser.displayName, elo: currentUser.elo, avatar: currentUser.avatar, flag: currentUser.flag } : opponentInfo;
+
+            document.getElementById('top-name').textContent = topP.name;
+            document.getElementById('top-elo').textContent = `(${topP.elo})`;
+            document.getElementById('top-flag').textContent = topP.flag || '🏳️';
+            renderAvatarContent(document.getElementById('top-avatar'), topP.avatar);
+
+            document.getElementById('bot-name').textContent = botP.name;
+            document.getElementById('bot-elo').textContent = `(${botP.elo})`;
+            document.getElementById('bot-flag').textContent = botP.flag || '🏳️';
+            renderAvatarContent(document.getElementById('bot-avatar'), botP.avatar);
+
+            updateClockDisplay();
+            updateClockHighlights();
+        }
+
+        function updateCapturedMaterial(displayChess) {
+            const initialCounts = { p: 8, n: 2, b: 2, r: 2, q: 1 };
+            const currentW = { p: 0, n: 0, b: 0, r: 0, q: 0 };
+            const currentB = { p: 0, n: 0, b: 0, r: 0, q: 0 };
+
+            const b = displayChess.board();
+            for (let r = 0; r < 8; r++) {
+                for (let c = 0; c < 8; c++) {
+                    const p = b[r][c];
+                    if (!p || p.type === 'k') continue;
+                    if (p.color === 'w') currentW[p.type]++;
+                    else currentB[p.type]++;
+                }
+            }
+
+            const symbolsW = { p: '♙', n: '♘', b: '♗', r: '♖', q: '♕' };
+            const symbolsB = { p: '♟', n: '♞', b: '♝', r: '♜', q: '♛' };
+
+            let wCapturedStr = '';
+            let bCapturedStr = '';
+            let wScore = 0, bScore = 0;
+            const vals = { p: 1, n: 3, b: 3, r: 5, q: 9 };
+
+            for (const t of ['q', 'r', 'b', 'n', 'p']) {
+                const lostB = Math.max(0, initialCounts[t] - currentB[t]);
+                const lostW = Math.max(0, initialCounts[t] - currentW[t]);
+                wCapturedStr += symbolsB[t].repeat(lostB);
+                bCapturedStr += symbolsW[t].repeat(lostW);
+                wScore += lostB * vals[t];
+                bScore += lostW * vals[t];
+            }
+
+            if (wScore > bScore) wCapturedStr += ` <span class="text-[#81b64c] font-bold ml-1">+${wScore - bScore}</span>`;
+            if (bScore > wScore) bCapturedStr += ` <span class="text-[#81b64c] font-bold ml-1">+${bScore - wScore}</span>`;
+
+            const topIsBlack = !boardFlipped;
+            document.getElementById('top-captured').innerHTML = topIsBlack ? bCapturedStr : wCapturedStr;
+            document.getElementById('bot-captured').innerHTML = topIsBlack ? wCapturedStr : bCapturedStr;
+        }
+
+        function formatClock(sec) {
+            if (selectedTimeSec === 0) return '∞';
+            const s = Math.max(0, sec);
+            const m = Math.floor(s / 60);
+            const rem = s % 60;
+            return `${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+        }
+
+        function updateClockDisplay() {
+            const topIsBlack = !boardFlipped;
+            document.getElementById('top-clock').textContent = formatClock(topIsBlack ? blackTime : whiteTime);
+            document.getElementById('bot-clock').textContent = formatClock(topIsBlack ? whiteTime : blackTime);
+        }
+
+        function updateClockHighlights() {
+            const turnIsBlack = chess.turn() === 'b';
+            const topIsBlack = !boardFlipped;
+            const topActive = (turnIsBlack === topIsBlack);
+
+            document.getElementById('top-clock').className = `px-3 py-1.5 rounded-lg font-mono font-bold text-base border ${topActive ? 'bg-[#81b64c]/20 text-white border-[#81b64c]' : 'bg-[#1e1c1a] text-gray-400 border-[#383531]'}`;
+            document.getElementById('bot-clock').className = `px-3 py-1.5 rounded-lg font-mono font-bold text-base border ${!topActive ? 'bg-[#81b64c]/20 text-white border-[#81b64c]' : 'bg-[#1e1c1a] text-gray-400 border-[#383531]'}`;
+        }
+
+        function startClock() {
+            stopClock();
+            if (selectedTimeSec === 0) return;
+            clockInterval = setInterval(() => {
+                if (gameOver) return;
+                if (chess.turn() === 'w') {
+                    whiteTime--;
+                    if (whiteTime <= 0) finishGame('b', 'Beyazın süresi doldu!');
+                } else {
+                    blackTime--;
+                    if (blackTime <= 0) finishGame('w', 'Siyahın süresi doldu!');
+                }
+                updateClockDisplay();
+            }, 1000);
+        }
+
+        function stopClock() {
+            if (clockInterval) clearInterval(clockInterval);
+            clockInterval = null;
+        }
+
+        window.flipBoard = function() {
+            boardFlipped = !boardFlipped;
+            updatePlayerBars();
+            renderBoard();
+        };
+
+        window.toggleSound = function() {
+            soundEnabled = !soundEnabled;
+            const btn = document.getElementById('btn-sound-toggle');
+            btn.className = `btn-chess-dark py-2.5 rounded-xl flex items-center justify-center ${soundEnabled ? 'text-[#81b64c]' : 'text-gray-500'}`;
+            showToast(soundEnabled ? 'Ses efektleri açıldı.' : 'Ses efektleri kapatıldı.');
+        };
+
+        function playSound(type) {
+            if (!soundEnabled) return;
+            try {
+                if (audioCtx.state === 'suspended') audioCtx.resume();
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                const now = audioCtx.currentTime;
+                const isWood = ['walnut', 'oak', 'mahogany', 'olive', 'bamboo', 'ebony'].includes(activeBoardTheme);
+
+                if (type === 'move') {
+                    osc.type = isWood ? 'sine' : 'triangle';
+                    osc.frequency.setValueAtTime(isWood ? 145 : 185, now);
+                    osc.frequency.exponentialRampToValueAtTime(isWood ? 55 : 90, now + 0.09);
+                    gain.gain.setValueAtTime(isWood ? 0.35 : 0.25, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.09);
+                    osc.start(now); osc.stop(now + 0.09);
+                } else if (type === 'capture') {
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(240, now);
+                    osc.frequency.exponentialRampToValueAtTime(60, now + 0.14);
+                    gain.gain.setValueAtTime(0.3, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.14);
+                    osc.start(now); osc.stop(now + 0.14);
+                } else if (type === 'check') {
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(520, now);
+                    osc.frequency.setValueAtTime(680, now + 0.09);
+                    gain.gain.setValueAtTime(0.3, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.22);
+                    osc.start(now); osc.stop(now + 0.22);
+                } else if (type === 'gameover') {
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(440, now);
+                    osc.frequency.setValueAtTime(554, now + 0.12);
+                    osc.frequency.setValueAtTime(659, now + 0.24);
+                    gain.gain.setValueAtTime(0.3, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.45);
+                    osc.start(now); osc.stop(now + 0.45);
+                }
+            } catch (e) {}
+        }
+
+        window.onload = function() {
+            lucide.createIcons();
+            initAuthUI();
+            buildCustomizationStudio();
+        };
+    </script>
+</body>
+</html>
